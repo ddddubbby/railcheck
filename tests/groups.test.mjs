@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { encodePool } from "../scripts/lib/data.mjs";
 import { sendersOf, assignGroups, matchHashes } from "../scripts/lib/groups.mjs";
+import { makeRpc } from "../scripts/lib/reader.mjs";
 import { decode, prepare, assess, crowded, parseAmount } from "../lib/index.mjs";
 const now = 1_800_000_000;
 test("pool file v2 stores one group number per deposit and decodes it", () => {
@@ -56,11 +57,20 @@ test("senders come from one batched request per chunk", async () => {
   const fetchImpl = async (_, { body }) => {
     requests++;
     const calls = JSON.parse(body);
-    return { json: async () => calls.map((c) => ({ id: c.id, result: { from: sender } })) };
+    return { json: async () => calls.map((c) => ({ id: c.id, result: { hash: c.params[0], from: sender } })) };
   };
-  const from = await sendersOf(["h1", "h2", "h3"], { urls: ["https://rpc.invalid"], rpc: null, fetchImpl, size: 2 });
+  const from = await sendersOf(["h1", "h2", "h3"], { rpc: makeRpc({ urls: ["https://rpc.invalid"], fetchImpl }), size: 2 });
   assert.equal(requests, 2);
   assert.equal(from.get("h3"), sender);
+});
+test("a reply for another transaction is never used as the sender", async () => {
+  const good = "0x" + "ab".repeat(20), wrong = "0x" + "cd".repeat(20);
+  const rpc = async (_, [hash]) => ({ hash, from: good });
+  // A batch with a swapped reply falls back to single calls, which are checked too.
+  rpc.batch = async (calls) => calls.map(() => ({ hash: "h1", from: wrong }));
+  assert.deepEqual([...(await sendersOf(["h1", "h2"], { rpc }))], [["h1", good], ["h2", good]]);
+  for (const tx of [null, { hash: "h1", from: wrong }, { from: wrong }, { hash: "h2" }])
+    await assert.rejects(sendersOf(["h2"], { rpc: async () => tx }), /Missing transaction sender/);
 });
 test("pool file v3 marks reshields, gives them no group, and puts public shields first at a tie", () => {
   const hash = "0x" + "0".repeat(64);
