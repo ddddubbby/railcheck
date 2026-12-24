@@ -2,46 +2,23 @@
 // Addresses stay in memory: only group numbers are written to the pool file.
 
 /** Sender of each transaction hash, with batched JSON-RPC and a slow fallback. */
-export async function sendersOf(hashes, { urls, rpc, fetchImpl = fetch, size = 100 }) {
+export async function sendersOf(hashes, { rpc, size = 100 }) {
   const from = new Map();
+  const add = (hash, tx) => {
+    // A reply for another transaction would give a wrong sender.
+    if (tx?.hash?.toLowerCase() !== hash.toLowerCase() || !/^0x[0-9a-f]{40}$/i.test(tx.from || ""))
+      throw Error("Missing transaction sender.");
+    from.set(hash, tx.from.toLowerCase());
+  };
   for (let i = 0; i < hashes.length; i += size) {
-    const chunk = hashes.slice(i, i + size);
-    let done = false;
-    for (const url of urls) {
-      try {
-        const response = await fetchImpl(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            chunk.map((hash, id) => ({
-              jsonrpc: "2.0",
-              id,
-              method: "eth_getTransactionByHash",
-              params: [hash],
-            })),
-          ),
-          signal: AbortSignal.timeout(30000),
-        });
-        const body = await response.json();
-        if (!Array.isArray(body) || body.length !== chunk.length) throw Error();
-        for (const item of body) {
-          const sender = item?.result?.from?.toLowerCase();
-          if (!/^0x[0-9a-f]{40}$/.test(sender || "")) throw Error();
-          from.set(chunk[item.id], sender);
-        }
-        done = true;
-        break;
-      } catch {
-        // Try the next endpoint; never log the URL, which can hold a key.
-      }
+    const chunk = hashes.slice(i, i + size),
+      call = (hash) => ["eth_getTransactionByHash", [hash]];
+    try {
+      const txs = await rpc.batch(chunk.map(call));
+      chunk.forEach((hash, n) => add(hash, txs[n]));
+    } catch {
+      for (const hash of chunk) add(hash, await rpc(...call(hash)));
     }
-    if (!done)
-      for (const hash of chunk) {
-        const tx = await rpc("eth_getTransactionByHash", [hash]);
-        if (!/^0x[0-9a-fA-F]{40}$/.test(tx?.from || ""))
-          throw Error("Missing transaction sender.");
-        from.set(hash, tx.from.toLowerCase());
-      }
   }
   return from;
 }
@@ -73,5 +50,54 @@ export function matchHashes(windowRows, fresh) {
     if (!hash)
       throw Error("Depositor groups do not match the stored deposits. Rebuild the pool.");
     return { ...row, hash };
+  });
+}
+
+/**
+ * The rows whose sender decides a group: `units` within `tolerance` of another row,
+ * where at least one of the two has no group yet.
+ */
+export function rowsToLookUp(rows, tolerance) {
+  const wanted = new Set(),
+    near = (a, b) => b && Math.abs(a.units - b.units) <= tolerance,
+    sorted = rows.slice().sort((a, b) => a.units - b.units);
+  for (const list of [sorted, sorted.toReversed()]) {
+    let previous, open;
+    for (const row of list) {
+      if (near(row, open) || (row.group === undefined && near(row, previous))) wanted.add(row);
+      if (row.group === undefined) open = row;
+      previous = row;
+    }
+  }
+  return rows.filter((row) => wanted.has(row));
+}
+
+/**
+ * Gives every row a group. Rows of one sender (`sender`, set on the rows of
+ * rowsToLookUp) within `tolerance` of each other share a group, and groups that rows
+ * already have stay together. Any other row is alone in its group, so nothing shows
+ * that one sender made shields of different amounts. A group is the number in `all`
+ * (every row of the CSV file) of its first row.
+ */
+export function setGroups(all, rows, tolerance) {
+  const parent = new Map(),
+    root = (g) => (parent.has(g) ? root(parent.get(g)) : g),
+    groupOf = (row) => root(row.group ?? row);
+  const sorted = rows
+    .filter((row) => row.sender)
+    .sort((a, b) => (a.sender < b.sender ? -1 : a.sender > b.sender ? 1 : a.units - b.units));
+  sorted.forEach((row, i) => {
+    const last = sorted[i - 1];
+    if (last?.sender !== row.sender || row.units - last.units > tolerance) return;
+    const [a, b] = [groupOf(last), groupOf(row)];
+    if (a !== b) parent.set(b, a);
+  });
+  const inWindow = new Set(rows),
+    numbers = new Map();
+  all.forEach((row, i) => {
+    if (row.group === undefined && !inWindow.has(row)) return;
+    const group = groupOf(row);
+    if (!numbers.has(group)) numbers.set(group, i);
+    row.group = numbers.get(group);
   });
 }

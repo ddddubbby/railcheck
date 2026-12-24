@@ -11,7 +11,8 @@ import { createHash } from "node:crypto";
 import { blockAtTime, readDeposits, CONFIRMATIONS } from "./reader.mjs";
 import { parseCsv, writeCsv, encodePool, WINDOW_SECONDS } from "./data.mjs";
 import { withdrawalSnapshots } from "./activity.mjs";
-import { TOKENS, poolEntry, ENTRY_FIELDS } from "./tokens.mjs";
+import { TOKENS, poolEntry, ENTRY_FIELDS, toUnits } from "./tokens.mjs";
+import { sendersOf, matchHashes, rowsToLookUp, setGroups } from "./groups.mjs";
 import { checkPool } from "./validate.mjs";
 
 const MANIFEST = "public/data/manifest.json";
@@ -168,12 +169,13 @@ export async function updatePools({
     read.push(...result.deposits);
   }
   const optional = pools.filter((p) => p.optional);
+  const deadline = now() + bootstrapBudgetMs;
+  const withinBudget = (call) => async (...args) => {
+    if (now() > deadline) throw Error("bootstrap time budget exceeded");
+    return call(...args);
+  };
+  const budgeted = Object.assign(withinBudget(rpc), rpc.batch && { batch: withinBudget(rpc.batch) });
   if (optional.length) {
-    const deadline = now() + bootstrapBudgetMs;
-    const budgeted = async (method, params) => {
-      if (now() > deadline) throw Error("bootstrap time budget exceeded");
-      return rpc(method, params);
-    };
     const extra = [];
     try {
       for (const [start, end] of subtractRanges(
@@ -190,7 +192,7 @@ export async function updatePools({
   }
   read.sort((a, b) => a.block - b.block);
 
-  const build = (p) => {
+  const merge = (p) => {
     const inRange = (b) => p.ranges.some(([s, e]) => b >= s && b <= e);
     for (const d of read) {
       if (d.token !== p.t.contract || !inRange(d.block)) continue;
@@ -198,7 +200,7 @@ export async function updatePools({
         p.reshields.push(csvRow(d));
         p.foundReshields++;
       } else {
-        p.rows.push(csvRow(d));
+        p.rows.push({ ...csvRow(d), hash: d.hash });
         p.added++;
       }
     }
@@ -208,6 +210,16 @@ export async function updatePools({
       throw Error(`${p.t.symbol} deposit data is ahead of the confirmed head.`);
     if (p.reshields.some((d) => d.block > head || d.time > dataTime))
       throw Error(`${p.t.symbol} reshield data is ahead of the confirmed head.`);
+    // Groups cover the public shields in the window. `hash`, `sender` and `units` stay
+    // in memory: writeCsv and encodePool write their own columns only.
+    p.recent = p.rows.filter((d) => d.time >= cutoff);
+    for (const d of p.recent) d.units = Number(toUnits(d.amountWei, p.t));
+    p.lookups = rowsToLookUp(p.recent, p.t.tolerance);
+  };
+  const build = async (p, call) => {
+    const from = await sendersOf([...new Set(p.lookups.map((d) => d.hash))], { rpc: call, size: 10 });
+    for (const d of p.lookups) d.sender = from.get(d.hash);
+    setGroups(p.rows, p.recent, p.t.tolerance);
     const { bytes, manifest } = encodePool(
       [...p.rows, ...p.reshields.map((r) => ({ ...r, kind: "reshield" }))],
       {
@@ -223,10 +235,32 @@ export async function updatePools({
   };
   for (const p of pools) {
     if (p.skipped) continue;
-    if (!p.optional) build(p);
+    if (!p.optional) merge(p);
     else
       try {
-        build(p);
+        merge(p);
+      } catch (error) {
+        skip(p, error);
+      }
+  }
+  // A new shield can repeat a stored one, and the CSV files keep no hash: read the
+  // blocks of those stored rows again, once for every pool. The first run on CSV files
+  // without groups does this for the whole window. A new pool has only fresh rows.
+  const stored = pools.filter((p) => !p.skipped).flatMap((p) => p.lookups.filter((d) => !d.hash)),
+    again = [];
+  for (const [start, end] of mergeRanges(stored.map((d) => [d.block, Math.min(head, d.block + 999)]))) {
+    const options = { rangeSize: 1000, concurrency: 4, ...readOptions, token: null };
+    again.push(...(await readDeposits(rpc, start, end, log, options)).deposits);
+  }
+  for (const p of pools) {
+    if (p.skipped) continue;
+    const rows = p.lookups.filter((d) => !d.hash),
+      fresh = again.filter((d) => d.token === p.t.contract && d.kind === "public");
+    matchHashes(rows, fresh).forEach(({ hash }, i) => (rows[i].hash = hash));
+    if (!p.optional) await build(p, rpc);
+    else
+      try {
+        await build(p, budgeted);
       } catch (error) {
         skip(p, error);
       }

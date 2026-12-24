@@ -25,7 +25,7 @@ export const HEAD1 = BASE_BLOCK + 64;
 export const HEAD2 = HEAD1 + 7200;
 export const nowOf = (rawHead) => (timeOf(rawHead - 64) + 800) * 1000;
 
-function shield(hash, block, notes, index = 0) {
+export function shield(hash, block, notes, index = 0) {
   return {
     address: RAILGUN_PROXY,
     transactionHash: hash,
@@ -92,8 +92,10 @@ export function makeLogs() {
   return logs;
 }
 
-// A JSON-RPC handler for one head. `calls` records every request.
-export function makeChain({ rawHead, logs = makeLogs(), fork = () => 0, calls = [] }) {
+// A JSON-RPC handler for one head. `calls` records every request. `senderOf` gives the
+// sender of a transaction hash: by default, every transaction has its own.
+export const ownSender = (hash) => "0x" + hash.slice(-40);
+export function makeChain({ rawHead, logs = makeLogs(), fork = () => 0, calls = [], senderOf = ownSender }) {
   return async function rpc(method, params = []) {
     calls.push([method, params]);
     if (method === "eth_chainId") return "0x1";
@@ -114,6 +116,7 @@ export function makeChain({ rawHead, logs = makeLogs(), fork = () => 0, calls = 
           Number(l.blockNumber) <= to,
       );
     }
+    if (method === "eth_getTransactionByHash") return { hash: params[0], from: senderOf(params[0]) };
     throw Error(`Unexpected RPC method ${method}`);
   };
 }

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { decode } from "../../lib/pool/index.mjs";
-import { parseCsv, WINDOW_SECONDS } from "./data.mjs";
+import { decode, NO_GROUP } from "../../lib/pool/index.mjs";
+import { parseCsv, poolGroups, WINDOW_SECONDS } from "./data.mjs";
 import { TOKENS, tokenById, toUnits } from "./tokens.mjs";
 
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -80,6 +80,13 @@ export function checkPool(t, entry, top, { raw, depositsText, reshieldsText }) {
     )
   )
     fail("CSV does not reproduce the pool.");
+  // Files from before groups were kept have none in the CSV, the pool and the manifest.
+  const groups = poolGroups(recent);
+  if (
+    (entry.grouping ?? "none") !== (groups ? "tx-sender" : "none") ||
+    pool.some((d, i) => (d.group ?? NO_GROUP) !== (groups?.[i] ?? NO_GROUP))
+  )
+    fail("CSV does not reproduce the pool groups.");
   return pool;
 }
 

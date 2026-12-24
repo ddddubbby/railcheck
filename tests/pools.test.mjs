@@ -22,6 +22,15 @@ import { makeChain, makeLogs, nowOf, HEAD1, HEAD2, USDT, USDC, OTHER, hashOf } f
 const golden = JSON.parse(readFileSync("tests/fixtures/weth-golden.json", "utf8"));
 const logs = makeLogs();
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+// The golden files are from before the pools had groups. Without the group column, a pool
+// file and a CSV file are still the same bytes.
+const shaWithoutGroups = (bytes) => {
+  const copy = Buffer.from(bytes), n = copy.readUInt32LE(8);
+  copy.fill(0xff, 16 + n * 12, 16 + n * 16);
+  return sha(copy);
+};
+const csvWithoutGroups = (bytes) =>
+  bytes.toString().replace("block,time,amount_wei,group\n", "block,time,amount_wei\n").replace(/^(\d+,\d+,\d+),\d*$/gm, "$1");
 const tempDir = () => mkdtempSync(join(tmpdir(), "railcheck-pools-"));
 const read = (dir, path) => readFileSync(join(dir, path));
 const manifestOf = (dir) => JSON.parse(read(dir, "public/data/manifest.json"));
@@ -76,17 +85,20 @@ test("WETH output is byte-identical to the WETH-only build for the same chain", 
     for (const [name, head] of [["bootstrap", HEAD1], ["incremental", HEAD2]]) {
       await run(dir, head);
       const old = golden[name];
-      assert.equal(sha(read(dir, "public/data/railgun-eth.bin")), old.bin, name);
-      assert.equal(sha(read(dir, "data/deposits.csv")), old.deposits, name);
+      assert.equal(shaWithoutGroups(read(dir, "public/data/railgun-eth.bin")), old.bin, name);
+      assert.equal(sha(csvWithoutGroups(read(dir, "data/deposits.csv"))), old.deposits, name);
       assert.equal(sha(read(dir, "data/reshields.csv")), old.reshields, name);
       const { pools, ...top } = manifestOf(dir);
       assert.ok(pools.usdt && pools.usdc);
-      // Two intended changes: the corrected source text (task 6) and the OD-2 count.
+      // Intended changes: the corrected source text (task 6), the OD-2 count, and the
+      // groups (the grouping field, and with it the hash of the pool file).
+      assert.equal(top.grouping, "tx-sender");
+      assert.equal(top.sha256, sha(read(dir, "public/data/railgun-eth.bin")));
       const { multiNoteShields, ...metrics } = top.metrics;
       assert.deepEqual(Object.keys(multiNoteShields), ["weth", "usdt", "usdc"]);
       assert.match(top.source, /can raise a score, never lower it/);
       assert.doesNotMatch(top.source, /not scored yet/);
-      const expected = { ...old.manifest, source: top.source, metrics: old.manifest.metrics };
+      const expected = { ...old.manifest, source: top.source, sha256: top.sha256, grouping: top.grouping, metrics: old.manifest.metrics };
       assert.deepEqual({ ...top, metrics }, expected);
       assert.deepEqual(Object.keys(top), Object.keys(old.manifest));
       assert.equal(
@@ -127,7 +139,7 @@ test("USDT and USDC bootstrap their whole window in the same read as WETH, then 
     // WETH kept its incremental coverage, and its pool is the one a full
     // WETH-only build at this head gives.
     assert.equal(first.firstBlock, before.firstBlock);
-    assert.equal(first.sha256, golden.bootstrap.manifest.sha256);
+    assert.equal(shaWithoutGroups(read(dir, "public/data/railgun-eth.bin")), golden.bootstrap.manifest.sha256);
 
     // Second run: every pool reads only the new blocks.
     calls = [];
@@ -354,7 +366,7 @@ test("a new pool whose bootstrap read fails is left out, and WETH is still publi
     assert.equal(manifest.pools, undefined);
     assert.equal(manifestOf(dir).pools, undefined);
     assert.equal(manifest.lastBlock, HEAD1 - 64);
-    assert.equal(manifest.sha256, golden.bootstrap.manifest.sha256);
+    assert.equal(shaWithoutGroups(read(dir, "public/data/railgun-eth.bin")), golden.bootstrap.manifest.sha256);
     assert.equal(warnings.length, 2);
     assert.match(warnings[0], /^USDT pool left out of this run: .*limit exceeded/);
     assert.match(warnings[1], /^USDC pool left out/);

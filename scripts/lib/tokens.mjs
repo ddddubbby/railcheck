@@ -1,10 +1,11 @@
 import { WETH } from "./reader.mjs";
+import { ETH_ASSET, USDT_ASSET, USDC_ASSET } from "../../lib/engine/index.mjs";
 
 // The pools the daily job builds, one per token. WETH comes first: its pool is
 // the top level of public/data/manifest.json, and every other pool is an entry
 // of `manifest.pools`, keyed by id. A stored pool amount is an integer count of
 // 10^-unitDecimals tokens: nano-ETH for WETH, the base unit (1e-6) for USDT and
-// USDC.
+// USDC. `tolerance` is the engine's: amounts this close (in stored units) are equal.
 export const TOKENS = [
   {
     id: "weth",
@@ -12,6 +13,7 @@ export const TOKENS = [
     contract: WETH,
     decimals: 18,
     unitDecimals: 9,
+    tolerance: ETH_ASSET.tolerance,
     pool: "railgun-ethereum",
     file: "railgun-eth.bin",
     depositsCsv: "data/deposits.csv",
@@ -23,6 +25,7 @@ export const TOKENS = [
     contract: "0xdac17f958d2ee523a2206206994597c13d831ec7",
     decimals: 6,
     unitDecimals: 6,
+    tolerance: USDT_ASSET.tolerance,
     pool: "railgun-ethereum-usdt",
     file: "railgun-usdt.bin",
     depositsCsv: "data/deposits-usdt.csv",
@@ -34,6 +37,7 @@ export const TOKENS = [
     contract: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
     decimals: 6,
     unitDecimals: 6,
+    tolerance: USDC_ASSET.tolerance,
     pool: "railgun-ethereum-usdc",
     file: "railgun-usdc.bin",
     depositsCsv: "data/deposits-usdc.csv",

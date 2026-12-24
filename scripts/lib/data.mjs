@@ -3,19 +3,25 @@ import { poolSize, NO_GROUP } from "../../lib/pool/index.mjs";
 import { TOKENS, toUnits } from "./tokens.mjs";
 const isReshield = (d) => d.kind === "reshield";
 export const WINDOW_SECONDS = 180 * 86400;
+const COLUMNS = "block,time,amount_wei";
+// Public shields may have a fourth column, the group (scripts/lib/groups.mjs). It is
+// empty for rows that left the window before groups were kept. Older files lack it.
 export function parseCsv(text) {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.shift() !== "block,time,amount_wei")
+  const lines = text.trim().split(/\r?\n/),
+    header = lines.shift(),
+    pattern = header === `${COLUMNS},group` ? /^\d+,\d+,\d+,\d*$/ : /^\d+,\d+,\d+$/;
+  if (![COLUMNS, `${COLUMNS},group`].includes(header))
     throw Error("Unexpected deposit CSV columns.");
   let previous = -1;
   return lines.filter(Boolean).map((line) => {
-    if (!/^\d+,\d+,\d+$/.test(line)) throw Error("Invalid deposit CSV row.");
-    const [block, time, amount] = line.split(",");
+    if (!pattern.test(line)) throw Error("Invalid deposit CSV row.");
+    const [block, time, amount, group] = line.split(",");
     const row = {
       block: Number(block),
       time: Number(time),
       amountWei: BigInt(amount),
     };
+    if (group) row.group = Number(group);
     if (
       !Number.isSafeInteger(row.block) ||
       row.block < previous ||
@@ -29,11 +35,27 @@ export function parseCsv(text) {
   });
 }
 export function writeCsv(rows) {
+  const grouped = rows.some((d) => d.group !== undefined);
   return (
-    "block,time,amount_wei\n" +
-    rows.map((d) => `${d.block},${d.time},${d.amountWei}`).join("\n") +
+    (grouped ? `${COLUMNS},group\n` : `${COLUMNS}\n`) +
+    rows
+      .map((d) => `${d.block},${d.time},${d.amountWei}` + (grouped ? `,${d.group ?? ""}` : ""))
+      .join("\n") +
     "\n"
   );
+}
+/**
+ * The group column of a pool file: numbers in order of first appearance, NO_GROUP for
+ * reshields. Null when a public shield has no group: the pool then has none.
+ */
+export function poolGroups(rows) {
+  if (!rows.every((d) => isReshield(d) || Number.isSafeInteger(d.group))) return null;
+  const numbers = new Map();
+  return rows.map((d) => {
+    if (isReshield(d)) return NO_GROUP;
+    if (!numbers.has(d.group)) numbers.set(d.group, numbers.size);
+    return numbers.get(d.group);
+  });
 }
 export function encodePool(
   rows,
@@ -56,8 +78,8 @@ export function encodePool(
   const reshieldCount = recent.filter(isReshield).length;
   // Version 2 adds one depositor group number per deposit (never an address).
   // Version 3 adds the kind (public shield or reshield) and allows no group.
-  const grouped = recent.every((d) => isReshield(d) || Number.isSafeInteger(d.group));
-  const version = reshieldCount ? 3 : grouped ? 2 : 1;
+  const groups = poolGroups(recent);
+  const version = reshieldCount ? 3 : groups ? 2 : 1;
   const n = recent.length;
   const bytes = Buffer.alloc(poolSize(version, n));
   bytes.write("EXCK");
@@ -70,12 +92,7 @@ export function encodePool(
       throw Error("Deposit exceeds the EXCK v1 amount range.");
     bytes.writeDoubleLE(Number(units), 16 + i * 8);
     bytes.writeUInt32LE(d.time, 16 + n * 8 + i * 4);
-    if (version >= 2) {
-      const group = grouped && !isReshield(d) ? d.group : NO_GROUP;
-      if (group !== NO_GROUP && !(group >= 0 && group < NO_GROUP))
-        throw Error("Deposit group is out of range.");
-      bytes.writeUInt32LE(group, 16 + n * 12 + i * 4);
-    }
+    if (version >= 2) bytes.writeUInt32LE(groups?.[i] ?? NO_GROUP, 16 + n * 12 + i * 4);
     if (version === 3) bytes.writeUInt8(isReshield(d) ? 1 : 0, 16 + n * 16 + i);
   });
   const manifest = {
@@ -104,6 +121,6 @@ export function encodePool(
   // The data contract: the window and the grouping rule travel with the pool.
   manifest.windowStart = dataTime - WINDOW_SECONDS;
   manifest.windowEnd = dataTime;
-  manifest.grouping = grouped ? "tx-sender" : "none";
+  manifest.grouping = groups ? "tx-sender" : "none";
   return { bytes, manifest };
 }
