@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { prepare, parseAmount, decode, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "@railcheck/core";
+import { prepare, parseAmount, decode, score, afterUnshieldFee, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "@railcheck/core";
 import { guard, adviseShield, adviseUnshield, poolFor, pickContext, CONTEXT_FIELDS } from "@railcheck/kohaku";
 const now = 1_800_000_000;
 const deposits = [
@@ -11,6 +11,8 @@ const deposits = [
 ].sort((a, b) => a.time - b.time);
 const pool = prepare(deposits, { now });
 const eth = (amount) => ({ asset: { __type: "native" }, amount: parseAmount(amount) });
+// The Kohaku request for an unshield of `amount` before the fee: what the recipient gets.
+const net = (amount) => ({ asset: { __type: "native" }, amount: afterUnshieldFee(parseAmount(amount)) });
 // A stub Kohaku PluginInstance that records every call.
 const stub = () => {
   const calls = [];
@@ -30,10 +32,10 @@ test("guard gets advice first, then prepares one time with the accepted amount",
     getContext: async () => ({ addressReuse: false, pastTransfer: false, restOfDeposit: false }),
     onAdvice: async (advice) => (seen.push(advice), advice.alternatives[0]?.amounts.unshieldAmount ?? null),
   });
-  await safe.prepareUnshield(eth("1.23456789"), "0xabc");
+  await safe.prepareUnshield(net("1.23456789"), "0xabc");
   assert.equal(seen.length, 1);
   assert.equal(seen[0].assessment.status, "attention");
-  assert.deepEqual(plugin.calls, [["unshield", parseAmount("0.9975"), "0xabc"]]);
+  assert.deepEqual(plugin.calls, [["unshield", net("0.9975").amount, "0xabc"]]);
   assert.equal(await safe.instanceId(), "0zk-test");
   await safe.prepareUnshieldMulti([eth("1"), eth("2")], "0xabc");
   assert.deepEqual(plugin.calls.at(-1), ["multi", 2]);
@@ -55,7 +57,7 @@ const unshieldWith = async (context, amount = "0.9975") => {
     pool,
     getContext: async () => context,
     onAdvice: async (advice) => ((seen = advice), null),
-  }).prepareUnshield(eth(amount), "0xabc");
+  }).prepareUnshield(net(amount), "0xabc");
   return seen.assessment;
 };
 test("context: each of the four fields reaches the result", async () => {
@@ -139,7 +141,7 @@ test("an unsupported token gives not-checked for shield and unshield, and the pl
 test("adapter advice is result v2 and keeps the v1 fields", () => {
   const V1 = ["format", "action", "asset", "snapshot", "status", "amounts", "score", "band", "findings", "unknown", "notes"];
   const V2 = ["amountExposure", "addressLinks", "coverage"];
-  const unshield = adviseUnshield(pool, eth("1.23456789"), { constraint: "flexible", context: all });
+  const unshield = adviseUnshield(pool, net("1.23456789"), { constraint: "flexible", context: all });
   const shield = adviseShield(pool, eth("0.95"), { constraint: "flexible" });
   for (const advice of [unshield, shield]) {
     assert.equal(advice.format, "railcheck.advice/2");
@@ -183,7 +185,7 @@ test("pools: each call gets advice from the pool of its asset", async () => {
   const safe = guard(plugin, { pools, getContext: async () => all, onAdvice: async (advice) => (seen.push(advice), null) });
   await safe.prepareUnshield(eth("1"), "0xabc");
   await safe.prepareUnshield(erc20(ETH_ASSET.address, parseAmount("1")), "0xabc");
-  await safe.prepareUnshield(erc20(USDT_ASSET.address, 101_234_567n), "0xabc");
+  await safe.prepareUnshield(erc20(USDT_ASSET.address, afterUnshieldFee(101_234_567n)), "0xabc");
   await safe.prepareShield(erc20(USDC_ASSET.address, 250_000_000n), "0zkabc");
   const other = erc20(OTHER, 9n);
   await safe.prepareUnshield(other, "0xabc");
@@ -223,13 +225,13 @@ test("balance: a function gets the asset amount of each unshield", async () => {
     onAdvice: async (advice) => (seen.push(advice), null),
   });
   const usdt = erc20(USDT_ASSET.address, 101_234_567n);
-  await safe.prepareUnshield(eth("1"), "0xabc");
+  await safe.prepareUnshield(net("1"), "0xabc");
   await safe.prepareUnshield(usdt, "0xabc");
-  assert.deepEqual(asked, [eth("1"), usdt]);
+  assert.deepEqual(asked, [net("1"), usdt]);
   assert.deepEqual(seen.map((a) => a.remainingBalance), [parseAmount("4"), null]);
   // A bigint balance works as before.
   let advice;
-  await guard(stub(), { pool, balance: parseAmount("3"), onAdvice: async (a) => ((advice = a), null) }).prepareUnshield(eth("1"), "0xabc");
+  await guard(stub(), { pool, balance: parseAmount("3"), onAdvice: async (a) => ((advice = a), null) }).prepareUnshield(net("1"), "0xabc");
   assert.equal(advice.remainingBalance, parseAmount("2"));
 });
 test("end to end: the published USDT and USDC pools, prepared from their identity, give advice through guard", async () => {
@@ -273,4 +275,60 @@ test("context: null from getContext is unknown, never no; a bad value throws", a
   assert.equal((await unshieldWith(all)).status, "clear");
   for (const bad of ["no", 0, 1])
     await assert.rejects(unshieldWith({ ...all, restOfDeposit: bad }), /restOfDeposit must be true, false, or left out\./);
+});
+
+// The unshield amount is what the recipient gets; Kohaku's plugin adds the fee on top.
+// Both published ways to add it back: floor (npm 0.0.1-alpha.31) and the smallest
+// amount that pays the recipient (the rebuilt plugin).
+const PLUGIN_GROSS = [(n) => (n * 10000n) / 9975n, (n) => ((n - 1n) * 10000n) / 9975n + 1n];
+test("unshield fee: the advice is about the amount before the fee, and the request is unchanged", async () => {
+  const plugin = stub();
+  let advice;
+  await guard(plugin, { pool, onAdvice: async (a) => ((advice = a), null) }).prepareUnshield(eth("2"), "0xabc");
+  const { unshieldAmount, recipientAmount } = advice.assessment.amounts;
+  assert.equal(recipientAmount, parseAmount("2"));
+  assert.ok(PLUGIN_GROSS.some((gross) => gross(parseAmount("2")) === unshieldAmount));
+  assert.deepEqual(plugin.calls, [["unshield", parseAmount("2"), "0xabc"]]);
+});
+test("unshield fee: a full exit of a lone shield is not Low through the adapter", () => {
+  const lone = 1_234_567_890n * 10n ** 9n; // the pool amount of one shield
+  const request = afterUnshieldFee(lone);
+  assert.ok(score(pool, lone).score > 5);
+  assert.equal(adviseUnshield(pool, { asset: { __type: "native" }, amount: request }).assessment.score, score(pool, lone).score);
+});
+test("unshield fee: the score covers every amount that a plugin can use", () => {
+  // USDC matches to the base unit, so one unit of rounding changes the score.
+  const exact = 123_400_000n,
+    usdc = prepare(
+      [
+        ...Array.from({ length: 60 }, (_, i) => ({ id: i, amount: 99_750_000, time: now - 1000 - i })),
+        { id: 99, amount: Number(exact), time: now - 50 },
+      ].sort((a, b) => a.time - b.time),
+      { now, asset: USDC_ASSET },
+    );
+  const request = afterUnshieldFee(exact),
+    amounts = PLUGIN_GROSS.map((gross) => gross(request));
+  assert.deepEqual(amounts, [exact, exact - 1n]);
+  const worst = Math.max(...amounts.map((x) => score(usdc, x).score));
+  assert.notEqual(score(usdc, exact).score, score(usdc, exact - 1n).score);
+  assert.equal(adviseUnshield(usdc, erc20(USDC_ASSET.address, request)).assessment.score, worst);
+});
+test("unshield fee: on the published pools, an accepted alternative is Low for each plugin rounding", async () => {
+  const manifest = JSON.parse(readFileSync("public/data/manifest.json", "utf8")),
+    entry = manifest.pools.usdt,
+    bytes = readFileSync(`public/data/${entry.file}`),
+    real = prepare(decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), entry), { now: entry.dataTime + 1, asset: USDT_ASSET });
+  for (const value of ["120", "1200", "5300", "11000"]) {
+    const plugin = stub();
+    let alt;
+    await guard(plugin, {
+      pool: real,
+      constraint: "flexible",
+      getContext: async () => all,
+      onAdvice: async (advice) => (alt = advice.alternatives[0])?.amounts.unshieldAmount ?? null,
+    }).prepareUnshield(erc20(USDT_ASSET.address, parseAmount(value, USDT_ASSET)), "0xabc");
+    const sent = plugin.calls[0][1];
+    assert.equal(sent, alt ? alt.amounts.recipientAmount : parseAmount(value, USDT_ASSET));
+    if (alt) for (const gross of PLUGIN_GROSS) assert.ok(score(real, gross(sent)).score <= 5, `${value}: ${gross(sent)}`);
+  }
 });

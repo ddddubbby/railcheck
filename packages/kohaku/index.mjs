@@ -1,6 +1,6 @@
 // Advice for wallets on the Kohaku plugin interface (@kohaku-eth/plugins).
 // It uses only the shape of Kohaku's AssetAmount, so it has no runtime import from Kohaku.
-import { plan, notCheckedParts, FORMAT } from "@railcheck/core";
+import { plan, assess, score, notCheckedParts, FORMAT, LOW } from "@railcheck/core";
 
 /** True when a Kohaku AssetId is the pool's asset: native ETH or the pool's ERC-20. */
 export function supports(pool, asset) {
@@ -58,17 +58,39 @@ export function adviseShield(pools, assetAmount, { constraint = "fixed" } = {}) 
     : notChecked("shield");
 }
 
+// A Kohaku unshield amount is what the recipient gets: the plugin adds the RAILGUN
+// fee on top. The engine takes the amount before the fee, which is what leaves the
+// private balance.
+const afterFee = (amount, bps) => amount - (amount * bps) / 10000n;
+const unshieldBps = (pool) => BigInt(pool.fees.unshieldBps);
+// Every before-fee amount that pays exactly `recipientAmount`: one, or two next to
+// each other, because the fee rounds down. Plugins differ in which one they use.
+function beforeFee(recipientAmount, bps) {
+  const top = (recipientAmount * 10000n) / (10000n - bps);
+  return [top, top - 1n].filter((x) => afterFee(x, bps) === recipientAmount);
+}
+
 /**
- * Advice before prepareUnshield. `assetAmount.amount` is the final amount after the
- * wallet takes broadcaster costs. `pools` is a prepared pool or a list of them.
+ * Advice before prepareUnshield. `assetAmount.amount` is what the recipient gets, as in
+ * Kohaku's RAILGUN plugin. The advice is about the amount before the fee
+ * (`amounts.unshieldAmount`); `amounts.recipientAmount` is the Kohaku amount. When two
+ * before-fee amounts pay the recipient the same, the advice is for the higher score,
+ * and an alternative must score Low for both. `pools` is a prepared pool or a list of them.
  * Options: { context, balance, budget, constraint }. Context answers the wallet
  * cannot establish stay undefined (not sure).
  */
 export function adviseUnshield(pools, assetAmount, options = {}) {
   const pool = poolFor(pools, assetAmount.asset);
-  return pool
-    ? plan(pool, { constraint: "fixed", ...options, action: "unshield", amount: assetAmount.amount })
-    : notChecked("unshield");
+  if (!pool) return notChecked("unshield");
+  const bps = unshieldBps(pool),
+    { context, maxAgeHours } = options,
+    risk = (amount) => assess(pool, { action: "unshield", amount, context, maxAgeHours }).score ?? 0,
+    amount = beforeFee(assetAmount.amount, bps).reduce((a, b) => (risk(b) > risk(a) ? b : a)),
+    advice = plan(pool, { constraint: "fixed", ...options, action: "unshield", amount });
+  advice.alternatives = advice.alternatives.filter((alt) =>
+    beforeFee(alt.amounts.recipientAmount, bps).every((x) => score(pool, x).score <= LOW),
+  );
+  return advice;
 }
 
 /** The context fields that `getContext` can return (SDK-1). */
@@ -86,8 +108,10 @@ export function pickContext(raw) {
 
 /**
  * Wraps a Kohaku PluginInstance. prepareShield and prepareUnshield get advice first;
- * `onAdvice(advice)` returns the amount to use, or null to keep the request. The plugin
- * then prepares one time. Every other member passes through unchanged.
+ * `onAdvice(advice)` returns the amount to use, or null to keep the request. For an
+ * unshield that is an amount before the fee, such as `amounts.unshieldAmount`, and the
+ * plugin gets what the recipient gets from it. The plugin then prepares one time.
+ * Every other member passes through unchanged.
  * `pool` is one prepared pool; `pools` is a list, one per asset, and each call uses
  * the pool of its asset. `getContext(assetAmount, to)` may return the CONTEXT_FIELDS;
  * only those reach the advice. `balance` is a bigint, or a function
@@ -109,14 +133,16 @@ export function guard(plugin, { pool, pools, onAdvice, getContext, balance, budg
     },
     async prepareUnshield(assetAmount, to, options) {
       const context = pickContext(getContext ? await getContext(assetAmount, to) : undefined);
-      const covered = poolFor(pools, assetAmount.asset) !== null;
+      const pool = poolFor(pools, assetAmount.asset);
       const advice = adviseUnshield(pools, assetAmount, {
         context,
-        balance: covered ? await balanceOf(assetAmount) : undefined,
+        balance: pool ? await balanceOf(assetAmount) : undefined,
         budget,
         constraint,
       });
-      return plugin.prepareUnshield(await decide(assetAmount, advice), to, options);
+      const chosen = await decide(assetAmount, advice);
+      if (pool && chosen !== assetAmount) chosen.amount = afterFee(chosen.amount, unshieldBps(pool));
+      return plugin.prepareUnshield(chosen, to, options);
     },
   };
   return new Proxy(plugin, {

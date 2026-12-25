@@ -49,7 +49,7 @@ APPROVE_TRANSACTIONS=1 node src/flow-demo.mjs --shield --send
 ```
 
 - Without `--shield`, the demo does the unshield only.
-- `UNSHIELD_ETH` sets the unshield amount (default 0.005). `SHIELD_ETH` sets the shield amount (default 0.01).
+- `UNSHIELD_ETH` sets the unshield amount before the 0.25% fee (default 0.005). `SHIELD_ETH` sets the shield amount (default 0.01).
 - If the advice status is `not-checked`, the demo stops before any transaction.
 
 If the proof files do not download, add `RAILGUN_IPFS_GATEWAY=https://ipfs.filebase.io` to the command.
