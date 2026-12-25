@@ -1169,6 +1169,219 @@ button.pip:hover {
 .pip[data-state="filled"] .pip-cue {
   background: var(--pip);
 }
+/* The two sides of an unshield: balance, fee arrow, recipient. The side the
+   user typed is bright; the other follows from the fee. */
+.fee-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 160px) 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  text-align: left;
+}
+.fee-side {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+}
+.fee-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-caption);
+}
+.balance-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.balance-left svg,
+.fee-name svg,
+.reading-swap svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fee-amount {
+  font-family: var(--mono);
+  font-size: var(--fs-body);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fee-side[data-typed] .fee-name {
+  color: var(--signal);
+}
+.fee-side[data-typed] .fee-amount {
+  color: var(--text);
+  font-weight: 600;
+}
+/* No names: the icon sits on the line of its amount. */
+.plain .fee-side {
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+}
+.fee-flow.plain {
+  align-items: center;
+}
+.fee-arrow {
+  position: relative;
+  /* Level with the amounts, under the names. */
+  margin-top: 16px;
+  padding-bottom: 13px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1;
+  text-align: center;
+}
+.plain .fee-arrow {
+  margin-top: 0;
+  padding-bottom: 11px;
+}
+.fee-arrow::before {
+  content: "";
+  position: absolute;
+  inset: auto 1px 6px 0;
+  border-top: 1px solid var(--tick);
+}
+.fee-arrow::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--tick);
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.readings {
+  display: grid;
+  gap: 12px;
+}
+.reading-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 160ms;
+}
+.reading-card:hover {
+  background: var(--fill-hover);
+}
+/* An open radio dot: one of these is to be picked. */
+.reading-card::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+}
+.reading-card:hover::after,
+.reading-card:focus-visible::after {
+  border-color: var(--signal);
+}
+.reading-card:active::after {
+  background: var(--signal);
+}
+.reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.reading[hidden] {
+  display: none;
+}
+.reading-swap {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--fill);
+  color: var(--signal);
+  cursor: pointer;
+  transition: background-color 160ms;
+}
+.reading-swap:hover {
+  background: var(--fill-hover);
+}
+.use-flow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 20px;
+  padding: 16px;
+}
+.use-flow > .fee-amount {
+  text-align: left;
+}
+.use-word {
+  padding: 7px 14px;
+  border-radius: 2px;
+  background: var(--signal);
+  color: var(--inset);
+  font-weight: 600;
+}
+.use-flow:hover .use-word {
+  background: var(--signal-hover);
+}
+/* Narrow screens: the amounts take a row of their own, so they do not wrap. */
+@media (max-width: 479px) {
+  .fee-flow {
+    grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .fee-amount {
+    font-size: 0.8125rem;
+    letter-spacing: -0.02em;
+  }
+  .use-flow:has(.fee-flow) {
+    grid-template-columns: 1fr auto;
+  }
+  .use-flow .fee-flow {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .use-word {
+    justify-self: start;
+  }
+}
+@media (max-width: 359px) {
+  .fee-flow {
+    grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
+  }
+  .fee-amount {
+    font-size: var(--fs-caption);
+  }
+}
+.use-score {
+  padding: 5px 8px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--low) 12%, transparent);
+  color: var(--low);
+  font-family: var(--mono);
+  text-align: center;
+}
+/* The question has no risk level yet, so it takes no risk colour. */
+.result[data-status="ask"] {
+  --band: var(--signal);
+}
 .band {
   color: var(--band);
 }

@@ -340,3 +340,12 @@ test("context: an answer that is not true, false, null or undefined is rejected"
             `${q} ${JSON.stringify(bad)}`,
           );
 });
+
+test("unshield: accept turns down a Low alternative, and the search goes on", () => {
+  const request = { action: "unshield", amount: eth("1.23456789"), constraint: "flexible", context: no },
+    first = plan(pool, request).alternatives[0].amounts.unshieldAmount,
+    other = plan(pool, { ...request, accept: (a) => a.amounts.unshieldAmount !== first });
+  assert.notEqual(other.alternatives[0]?.amounts.unshieldAmount, first);
+  assert.ok(other.searched.candidates > 1);
+  assert.deepEqual(plan(pool, { ...request, accept: () => false }).alternatives, []);
+});
