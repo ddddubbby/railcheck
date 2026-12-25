@@ -266,8 +266,17 @@ async function openPage({ now = manifest.dataTime + 3600, patch = {}, motion = f
     $(field).value = value;
     fire($(field), "input");
   };
+  // Picks a card when the page asks which side of the fee the amount is on.
+  const answer = async (means = "balance") => {
+    const card = document.querySelector(`.reading-card[data-means=${means}]`);
+    if (!card) return false;
+    card.onclick();
+    await wait(() => $("result").getAttribute("aria-busy") === "false", "the answered result");
+    return true;
+  };
   return {
     $,
+    answer,
     document,
     flow,
     sent,
@@ -294,6 +303,7 @@ async function openPage({ now = manifest.dataTime + 3600, patch = {}, motion = f
       assert.equal($("result").getAttribute("aria-busy"), "true", `${label(s)} was submitted`);
       await wait(() => $("result").getAttribute("aria-busy") === "false", label(s));
       assert.ok($("notice").hidden, `${label(s)}: ${$("notice").textContent}`);
+      await answer(s.means);
       return { result: $("result"), plan: lastPlan };
     },
     fire,
@@ -865,8 +875,8 @@ test("R3.4: USDT amounts use 6 decimals; a 7th is rejected, and a token change r
     assert.equal(message.amount, "1000.123456");
     // The amount after the fee, once a form hint, is in the result fold.
     assert.ok(
-      [...page.$("result-copy").querySelectorAll("details p")].some((p) => p.textContent === "The recipient gets 997.623148 USDT."),
-      "the recipient amount after the fee",
+      [...page.$("result-copy").querySelectorAll("details p")].some((p) => /^(The recipient gets 997\.623148 USDT\.|Same risk level before or after the fee\.)/.test(p.textContent)),
+      "the amount after the fee, or that both sides give the same level",
     );
   } finally {
     page.close();
@@ -878,8 +888,9 @@ test("R3.4: a USDT result shows USDT amounts, and a token change never leaves it
   try {
     const { result } = await page.submit({ token: "usdt", action: "unshield", amount: "5000", constraint: "flexible", answers: NO, balance: "10000" });
     const text = result.textContent;
-    assert.match(text, /Use 4987\.5 USDT \(score \d+\)/);
-    assert.match(text, /Balance left: 5000 USDT\./);
+    assert.match(result.querySelector(".use-flow").getAttribute("aria-label"), /^Use 4987\.5 USDT \(score \d+\): 4987\.5 USDT leaves your balance, the recipient gets 4975\.03125 USDT$/);
+    assert.match(text, /Use\u22124987\.5.*\+4975\.03125Low \d/);
+    assert.match(text, /Balance: 5000 USDT left/);
     assert.doesNotMatch(text, /ETH/);
     assert.ok([...result.querySelectorAll("#matches tbody .match-leg")].some((l) => / USDT/.test(l.textContent)), "the matches are in USDT");
     // A result on screen, then another chip: it hides at once.
@@ -1046,8 +1057,10 @@ test("a stable chip stops saying loading when the load fails: an error message o
 });
 
 // --- Links panel (UI-5, UI-R2, UI-R7, UI-R9) -----------------------------------
-const settled = (page, what) =>
-  wait(() => !page.$("result").hidden && page.$("result").getAttribute("aria-busy") === "false", what);
+const settled = async (page, what) => {
+  await wait(() => !page.$("result").hidden && page.$("result").getAttribute("aria-busy") === "false", what);
+  await page.answer();
+};
 
 test("UI-R2: the check runs with only token and amount, and the result is incomplete in amber", async () => {
   const page = await openPage();
@@ -1083,6 +1096,85 @@ test("UI-R2: the check runs with only token and amount, and the result is incomp
   }
 });
 
+const ASK_CAP = 8; // The question: one line and two pictures with two labels each.
+test("the amount question: two pictures, no score, few words; the answer stays and can be turned round", async () => {
+  const page = await openPage(STABLE_PAGE);
+  try {
+    const { $, document } = page,
+      result = $("result"),
+      busy = () => wait(() => result.getAttribute("aria-busy") === "false" && !result.hidden, "a reply");
+    page.choose("token", "usdt");
+    LINKS.forEach((q) => page.choose(q, "no"));
+    // An amount that asks on this pool.
+    let asked;
+    for (const amount of ["4987.5", "997.5", "1995", "498.75", "9975"]) {
+      page.type("amount", amount);
+      page.fire($("flow-form"), "submit");
+      await busy();
+      if (document.querySelector(".reading-card")) { asked = amount; break; }
+    }
+    assert.ok(asked, "one of the amounts asks");
+    // No score, band, pips or matches: nothing says which answer looks better.
+    assert.equal($("band").textContent, "");
+    assert.ok($("readout").hidden && $("pips").hidden && $("matches").hidden && $("crowd").hidden && $("reading").hidden);
+    assert.equal($("announcement").textContent, "Which matches your wallet?");
+    assert.ok(count(result).length - 2 <= ASK_CAP, count(result).join(" "));
+    const cards = [...document.querySelectorAll(".reading-card")];
+    assert.deepEqual(cards.map((c) => c.dataset.means), ["balance", "recipient"]);
+    // The typed amount is on the marked side of each picture.
+    assert.deepEqual(cards.map((c) => c.querySelector("[data-typed] .fee-amount").textContent), ["\u2212" + asked, "+" + asked]);
+    assert.ok(cards.every((c) => !/score|risk|Low|High|Critical/i.test(c.textContent + c.getAttribute("aria-label"))));
+    // Answer: the result shows both sides, and a button turns them round.
+    await page.answer("recipient");
+    assert.equal(page.sent.at(-1).means, "recipient");
+    assert.ok(!$("reading").hidden && !$("crowd").hidden);
+    assert.equal($("reading").querySelector("[data-typed]").dataset.side, "recipient");
+    const first = $("score").textContent;
+    $("reading").querySelector("button").onclick();
+    await busy();
+    assert.equal(page.sent.at(-1).means, "balance");
+    assert.notEqual($("score").textContent, first, "the two sides score differently here");
+    // The next check keeps the answer and does not ask again.
+    page.type("amount", "1000");
+    page.fire($("flow-form"), "submit");
+    await busy();
+    assert.equal(page.sent.at(-1).means, "balance");
+    assert.ok(!document.querySelector(".reading-card"));
+  } finally {
+    page.close();
+  }
+});
+
+test("a suggestion taken before any answer is checked as it was shown, and does not count as an answer", async () => {
+  const page = await openPage(STABLE_PAGE);
+  try {
+    const { $, document } = page,
+      busy = () => wait(() => $("result").getAttribute("aria-busy") === "false" && !$("result").hidden, "a reply");
+    page.choose("token", "usdt");
+    let use;
+    for (const amount of ["5000", "2000", "1000", "500", "100", "200", "3000", "10000", "1234.5", "777.77", "333.33"]) {
+      page.type("amount", amount);
+      page.fire($("flow-form"), "submit");
+      await busy();
+      use = document.querySelector(".use-flow");
+      if (use) break;
+    }
+    assert.ok(use, "an amount with the same level both ways and a suggestion");
+    assert.ok($("reading").hidden, "no side is claimed without an answer");
+    const shown = use.querySelector(".use-score").textContent;
+    use.onclick();
+    await busy();
+    assert.equal(page.sent.at(-1).means, "balance");
+    assert.equal(`Low ${$("score").textContent}`, shown);
+    page.type("amount", "1000");
+    page.fire($("flow-form"), "submit");
+    await busy();
+    assert.equal(page.sent.at(-1).means, undefined, "the next amount is open again");
+  } finally {
+    page.close();
+  }
+});
+
 test("each toggle maps to its context value, the swap gas payer included", async () => {
   const page = await openPage();
   try {
@@ -1105,7 +1197,7 @@ test("each toggle maps to its context value, the swap gas payer included", async
     assert.deepEqual(a.addressLinks.reasons, ["swap-gas-payer"]);
     assert.ok(a.score >= 90);
     assert.match(page.$("result-copy").textContent, /A public wallet paid the swap gas\./);
-    assert.doesNotMatch(page.$("result-copy").textContent, /Use a new address/);
+    assert.doesNotMatch(page.$("result-copy").textContent, /Use another/);
   } finally {
     page.close();
   }

@@ -1,7 +1,7 @@
 ---
 title: How railcheck works: RAILGUN privacy scoring & limits
 description: Learn how railcheck scores RAILGUN shield and unshield amounts, what stays in your browser, and the model's limits.
-updated: 2026-11-17
+updated: 2026-12-25
 ---
 # How railcheck works
 
@@ -22,7 +22,7 @@ railcheck compares your amount against the last 180 days of Ethereum RAILGUN shi
 
 ### For an unshield {#unshield}
 
-Enter the amount before the 0.25% unshield fee.
+Type the amount as in your wallet. Some wallets take the 0.25% unshield fee out of it, so the recipient gets less; others add the fee on top, so more leaves your balance. railcheck scores both. If the risk level is the same, it shows the higher score. If not, it asks which one matches your wallet and shows no score until you pick. Other fees, such as a broadcaster or wallet fee, aren't included.
 
 1. railcheck searches for combinations of 1, 2, or 3 shields that sum to your amount (within ±0.000005 ETH for WETH; exact for USDT and USDC).
 2. Each matching combination gets a weight—smaller sets weigh more—alongside the probability that no match is exact.

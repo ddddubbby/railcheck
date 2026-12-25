@@ -1,7 +1,7 @@
 ---
 title: railcheck for wallets: RAILGUN privacy advice SDK
 description: Add local privacy checks to your RAILGUN wallet using your own RPC. Zero telemetry, no address inputs, MIT licensed.
-updated: 2026-11-25
+updated: 2026-12-25
 ---
 # Add privacy advice to your RAILGUN wallet
 
@@ -209,6 +209,7 @@ Unsupported assets produce `not-checked` without blocking the transaction—the 
 | `context` | object | No | `{}` | The four answers. Unshield only. See [Context](#context). |
 | `balance` | `bigint`, base units | No | `null` | The private balance of the token. Unshield only. `plan` computes `remainingBalance` from it. |
 | `budget` | number | No | `6` | Unshield only. Up to this many alternative amounts are scored. |
+| `accept` | function | No | None | Unshield only. `(assessment) => boolean`. Return `false` to turn down a Low alternative; the search then goes on within the budget. |
 | `maxAgeHours` | number | No | `48` | Pool data older than this produces `not-checked`. |
 
 ### `guard` {#guard-options}
@@ -505,6 +506,7 @@ Low-level parts of `@railcheck/core`. Most wallets do not need them.
 - `check(deposits, amount, q1, q2, q3, now, asset)`: the legacy web-check wrapper. Its answers are `"yes"`, `"no"` or `"unsure"` (not sure).
 - `bandOf(score)`: returns the band of a score.
 - `afterUnshieldFee(amount)`: returns the amount after the 0.25% unshield fee.
+- `beforeUnshieldFee(recipientAmount)`: returns every amount, as an array of one or two, that pays the recipient exactly this much. Use it when your wallet's amount is what the recipient gets. When there are two, score both and keep the higher.
 - `toStored(amount, scale)`, `toBase(stored, scale)`: convert between base units and pool units.
 - `assetOf(asset)`: returns a known asset with its amount settings, or throws.
 - `unitOf(asset)`: returns the base units per pool unit.
