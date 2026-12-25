@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readPage, toMarkdown, toHtml, renderPage, slug } from "../scripts/lib/pages.mjs";
 
 const source = `---
@@ -80,4 +81,8 @@ test("rendered page has one JSON-LD block, the Markdown link and the tools", () 
   assert.match(out, /<\/h1>\n<div class="doc-meta"><p>Preview 0.1.0 · Updated <time datetime="2026-10-17">17 Oct 2026<\/time>/);
   assert.match(out, /<button type="button" class="copy-page" data-src="\/docs.md" hidden>/);
   assert.match(out, /<nav class="toc"/);
+});
+
+test("the text pages' .reading class is not used on the check page", () => {
+  assert.doesNotMatch(readFileSync("src/index.html", "utf8"), /class="[^"]*\breading\b(?!-)[^"]*"/);
 });
