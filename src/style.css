@@ -31,7 +31,10 @@
   --edge: #76767b;
   --fill: rgba(255, 255, 255, 0.05);
   --fill-hover: rgba(255, 255, 255, 0.08);
-  --selected: rgba(174, 188, 229, 0.16);
+  --selected: rgba(174, 188, 229, 0.18);
+  --selected-edge: rgba(174, 188, 229, 0.42);
+  /* Outline of a quiet tag or an unselected mark. */
+  --hairline: rgba(255, 255, 255, 0.16);
   /* Brand accent: icons, focus, hover, selection. */
   --signal: #aebce5;
   --signal-hover: #c2cceb;
@@ -52,6 +55,9 @@
   --fs-body: 1rem;
   --fs-lead: 1.125rem;
   --fs-stat: 1.75rem;
+  /* Two corner sizes: panels and full-width controls, then what sits in them. */
+  --r-outer: 8px;
+  --r-inner: 4px;
   /* Side padding inside the filled panels. Text outside a panel starts at the
      shell edge, the same line as the panel edges. */
   --card-pad: 24px;
@@ -97,6 +103,7 @@ body {
 }
 .pulse {
   animation-delay: 230ms;
+  border-radius: var(--r-outer);
 }
 #flow-form {
   animation-delay: 310ms;
@@ -140,12 +147,14 @@ h1 {
   line-height: 1.15;
   font-weight: 500;
   margin: 0 0 20px;
+  letter-spacing: -0.025em;
 }
 h2 {
   font-size: var(--fs-lead);
   font-weight: 500;
   line-height: 1.5;
   margin: 0 0 16px;
+  letter-spacing: -0.01em;
 }
 h3 {
   font-size: var(--fs-lead);
@@ -175,6 +184,7 @@ header {
   min-height: 44px;
   display: flex;
   align-items: center;
+  letter-spacing: -0.02em;
 }
 .home-shell .brand {
   font-size: 1.5rem;
@@ -182,8 +192,14 @@ header {
 .choices.pair {
   grid-template-columns: repeat(2, 1fr);
 }
+.group.constraint legend,
+.balance-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
 .group.constraint {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 .choices + .hint {
   margin-top: 10px;
@@ -192,9 +208,9 @@ header {
 .links {
   border: 0;
   background: var(--panel);
-  border-radius: 2px;
+  border-radius: var(--r-outer);
   padding: 2px 16px;
-  margin: 0 0 24px;
+  margin: 0 0 16px;
 }
 .links summary {
   font-size: var(--fs-small);
@@ -216,7 +232,6 @@ header {
   min-height: 44px;
 }
 .balance-label {
-  display: block;
   margin: 8px 0 10px;
 }
 .alternatives .secondary {
@@ -228,13 +243,15 @@ header {
 }
 .result details {
   margin-top: 16px;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .nav-toggle {
   position: relative;
   z-index: 30;
   width: 44px;
   height: 44px;
-  margin: 0;
+  margin: 0 -13px 0 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -286,11 +303,13 @@ header {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 220px;
-  padding: 12px;
-  background: var(--panel);
+  padding: 8px;
+  background: #1d1d27;
   border: 1px solid var(--line);
+  border-radius: var(--r-outer);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 .nav-link {
   font-size: var(--fs-small);
@@ -301,16 +320,15 @@ header {
   gap: 10px;
   padding: 0 12px;
   color: var(--text);
+  border-radius: var(--r-inner);
 }
 .nav-link:hover {
   color: var(--signal);
   background: rgba(255, 255, 255, 0.03);
 }
-.nav-link[aria-current="page"]::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  background: var(--signal);
+.nav-link[aria-current="page"] {
+  color: var(--text);
+  background: var(--selected);
 }
 main {
   font-size: var(--fs-lead);
@@ -329,7 +347,7 @@ main {
 .hero {
   position: relative;
   isolation: isolate;
-  margin-bottom: 56px;
+  margin-bottom: 32px;
   padding-top: 24px;
 }
 /* Soft pixel field behind the headline — atmosphere, not chrome. */
@@ -350,11 +368,12 @@ main {
   );
 }
 .hero-brand {
-  margin: 0 0 18px;
+  margin: 0 0 12px;
   font-size: clamp(2rem, 4vw, 2.75rem);
   font-weight: 600;
   line-height: 1.1;
   color: var(--text);
+  letter-spacing: -0.035em;
 }
 .hero h1 {
   text-wrap: balance;
@@ -363,6 +382,7 @@ main {
   font-weight: 500;
   margin-bottom: 16px;
   color: var(--muted);
+  letter-spacing: -0.022em;
 }
 .assure {
   display: flex;
@@ -386,10 +406,11 @@ main {
 }
 .assure strong {
   display: block;
-  font-size: var(--fs-small);
+  font-size: 0.8125rem;
   font-weight: 400;
   line-height: 1.5;
   color: var(--muted);
+  letter-spacing: 0.01em;
 }
 .assure a {
   text-decoration-color: var(--tick);
@@ -398,7 +419,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 12px;
-  margin: 0 0 40px;
+  margin: 0 0 32px;
 }
 .jump-link {
   display: inline-flex;
@@ -406,7 +427,7 @@ main {
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--r-outer);
   background: var(--fill);
   text-decoration: none;
   font-size: var(--fs-small);
@@ -431,7 +452,7 @@ main {
 .pulse-top {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
@@ -455,13 +476,33 @@ main {
 .pulse-stats dt {
   font-size: var(--fs-small);
   color: var(--muted);
+  line-height: 20px;
+}
+/* The names are the chart's key: the series colour, then its direction. */
+.deposit-stat dt,
+.deposit-readout > span:first-child {
+  color: var(--deposit);
+}
+.withdrawal-readout > span:first-child {
+  color: var(--withdrawal);
+}
+.deposit-stat dt::after,
+.deposit-readout > span:first-child::after {
+  content: " ↑" / "";
+  font-family: var(--mono);
+}
+.withdrawal-stat dt::after,
+.withdrawal-readout > span:first-child::after {
+  content: " ↓" / "";
+  font-family: var(--mono);
 }
 .pulse-stats dd {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   font-family: var(--mono);
   font-size: 1.75rem;
   font-weight: 400;
   line-height: 1.1;
+  letter-spacing: -0.04em;
 }
 .pulse-stats dd span {
   display: block;
@@ -469,6 +510,7 @@ main {
   font-size: var(--fs-caption);
   line-height: 1.4;
   color: var(--muted);
+  letter-spacing: 0;
 }
 .pulse-chart {
   position: relative;
@@ -516,27 +558,25 @@ main {
   color: var(--muted);
   white-space: nowrap;
 }
-.deposit-readout > span:first-child::before,
-.withdrawal-readout > span:first-child::before {
-  margin-right: 6px;
-}
-.deposit-readout > span:first-child::before {
-  content: "↑" / "";
-  color: var(--deposit);
-}
-.withdrawal-readout > span:first-child::before {
-  content: "↓" / "";
-  color: var(--withdrawal);
-}
-.pulse-bottom {
-  display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  padding: 4px 0 8px;
+.activity-about::before {
+  content: "i" / "";
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: 600 0.6875rem / 1 var(--mono);
 }
 .activity-about {
-  font-size: var(--fs-caption);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -13px -10px 0;
   color: var(--muted);
+  text-decoration: none;
 }
 form {
   position: relative;
@@ -547,8 +587,8 @@ form {
 }
 .step {
   position: relative;
-  padding: 0 0 12px;
-  margin-bottom: 28px;
+  padding: 0;
+  margin-bottom: 32px;
 }
 .step .group:last-child {
   margin-bottom: 0;
@@ -557,10 +597,11 @@ form {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   line-height: 1.5;
   font-size: var(--fs-lead);
   font-weight: 500;
+  letter-spacing: -0.01em;
 }
 .step-number {
   display: inline-flex;
@@ -569,7 +610,7 @@ form {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 2px;
+  border-radius: var(--r-inner);
   background: var(--fill);
   color: var(--muted);
   font-family: var(--mono);
@@ -603,6 +644,7 @@ form {
   font-size: var(--fs-small);
   line-height: 1.45;
   margin: 0 0 28px;
+  border-radius: var(--r-outer);
 }
 .notice strong {
   font-weight: 500;
@@ -657,7 +699,7 @@ form {
   align-items: center;
   border: 1px solid var(--edge);
   background: var(--inset);
-  border-radius: 2px;
+  border-radius: var(--r-outer);
   transition:
     border-color 160ms,
     box-shadow 200ms;
@@ -683,8 +725,14 @@ form {
   font-size: var(--fs-lead);
   outline: none;
 }
+#balance {
+  height: 48px;
+  font-size: var(--fs-body);
+}
 #amount {
-  font-size: 1.375rem;
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+  height: 72px;
 }
 .amount-wrap input::placeholder {
   color: rgba(255, 255, 255, 0.28);
@@ -693,10 +741,40 @@ form {
   outline: none;
 }
 .amount-wrap span {
-  font-family: var(--mono);
-  color: var(--muted);
+  font-family: var(--sans);
+  color: var(--text);
   font-size: var(--fs-small);
   padding-right: 16px;
+  font-weight: 500;
+}
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.clear svg {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--fill-hover);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.clear:hover {
+  color: var(--text);
+}
+#amount:placeholder-shown ~ .clear {
+  display: none;
 }
 .amount-wrap:has([aria-invalid="true"]) {
   border-color: var(--critical);
@@ -731,14 +809,14 @@ legend {
   font-size: var(--fs-body);
 }
 /* A choice group is one segmented track: the selected segment is filled and
-   ticked, the others sit flat on the track. */
+   outlined, the others sit flat and dim on the track. */
 .choices {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
   background: var(--inset);
-  border-radius: 2px;
+  border-radius: var(--r-outer);
 }
 .choice {
   position: relative;
@@ -756,13 +834,14 @@ legend {
   min-height: 44px;
   /* Transparent, so forced-colours mode still draws each segment. */
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--r-inner);
   font-size: var(--fs-small);
   cursor: pointer;
   transition:
     background-color 160ms,
     color 160ms,
     transform 120ms;
+  color: var(--muted);
 }
 .choice:active span {
   transform: scale(0.985);
@@ -771,22 +850,7 @@ legend {
   color: var(--text);
   font-weight: 500;
   background: var(--selected);
-}
-.choice input:checked + span::before {
-  content: "";
-  width: 9px;
-  height: 5px;
-  margin-right: 8px;
-  border-left: 1.5px solid var(--signal);
-  border-bottom: 1.5px solid var(--signal);
-  transform: translateY(-2px) rotate(-45deg);
-  animation: tick 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-@keyframes tick {
-  from {
-    opacity: 0;
-    transform: translateY(-2px) rotate(-45deg) scale(0.3);
-  }
+  border-color: var(--selected-edge);
 }
 .choice input:focus-visible + span {
   outline: 2px solid var(--signal);
@@ -794,25 +858,38 @@ legend {
 }
 .choice:hover input:not(:checked) + span {
   background: var(--fill);
+  color: var(--text);
 }
-/* Token chips (UI-1). A covered token gets the accent and a tick; a token that
-   is not covered gets a grey dash, and the form below it goes inert. */
+/* "Not sure" is the resting answer, so it takes no accent. */
+.link-row .choice:last-child input:checked + span {
+  background: var(--fill-hover);
+  border-color: var(--hairline);
+}
+/* Token chips (UI-1). Four equal segments. A token that is not covered gets a
+   dashed outline, and the form below it goes inert. */
 .tokens {
-  margin: 0 0 28px;
+  margin: 0 0 32px;
 }
 .token-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 8px 12px;
+  gap: 12px;
+}
+.token-label {
+  font-size: var(--fs-lead);
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: -0.01em;
 }
 .chips {
-  display: flex;
-  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 4px;
   background: var(--inset);
-  border-radius: 2px;
+  border-radius: var(--r-outer);
 }
 .chip {
   position: relative;
@@ -824,24 +901,26 @@ legend {
   height: 1px;
 }
 .chip > span {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 4px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--r-inner);
   font-size: var(--fs-small);
   cursor: pointer;
   transition:
     background-color 160ms,
     color 160ms;
+  color: var(--muted);
+  justify-content: center;
 }
 .chip[data-covered="false"] > span {
-  color: var(--muted);
+  border: 1px dashed var(--hairline);
 }
 .chip:hover input:not(:checked) + span {
   background: var(--fill);
+  color: var(--text);
 }
 .chip input:focus-visible + span {
   outline: 2px solid var(--signal);
@@ -851,69 +930,21 @@ legend {
   color: var(--text);
   font-weight: 500;
   background: var(--selected);
-}
-/* Every chip keeps the room of its icon, tick or dash, whether checked or not,
-   so its width and the row do not move when the token changes. */
-.chip[data-covered="true"] > span::before {
-  content: "";
-  box-sizing: border-box;
-  width: 10px;
-  height: 5px;
-  border-left: 1.5px solid var(--signal);
-  border-bottom: 1.5px solid var(--signal);
-  transform: translateY(-2px) rotate(-45deg);
-  opacity: 0;
-}
-.chip[data-covered="true"] input:checked + span::before {
-  opacity: 1;
-  animation: tick 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  border-color: var(--selected-edge);
 }
 .chip[data-covered="false"] input:checked + span {
   background: var(--fill-hover);
-}
-/* The dash and the tick take the same 10px at any pixel ratio (the tick's
-   border is inside its box), so a chip keeps its width when its pool loads and
-   it turns covered. */
-.chip .dash {
-  width: 10px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--tick);
-}
-.chip[data-covered="false"] input:checked + span .dash {
-  background: var(--muted);
+  border-color: var(--tick);
 }
 .chain-tag {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-inner);
   color: var(--muted);
-  font-family: var(--mono);
   font-size: var(--fs-caption);
-}
-.chain-tag::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--signal);
-}
-/* Phones: the four chips stay on one row down to 360px. Below about 420px the
-   chain tag wraps to a second row, the same for every token and state. */
-@media (max-width: 479px) {
-  .token-row {
-    gap: 6px;
-  }
-  .chip > span {
-    gap: 5px;
-    padding: 0 9px;
-  }
-  .chain-tag {
-    gap: 6px;
-    min-height: 0;
-  }
 }
 /* Not covered: the rest of the form dims and does not respond. */
 #flow-form .step,
@@ -937,7 +968,7 @@ legend {
   width: 100%;
   min-height: 48px;
   border: 1px solid var(--signal);
-  border-radius: 2px;
+  border-radius: var(--r-outer);
   font-family: var(--sans);
   font-size: var(--fs-small);
   font-weight: 500;
@@ -995,22 +1026,32 @@ legend {
 }
 .result {
   position: relative;
-  background: var(--panel);
+  background: linear-gradient(var(--band) 0 0) top / 100% 2px no-repeat var(--panel);
   padding: 24px var(--card-pad);
   margin-top: 32px;
   scroll-margin-top: 24px;
   --band: var(--low);
-  border-top: 2px solid var(--band);
   animation: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  border-radius: var(--r-outer);
 }
 .result-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   margin-bottom: 20px;
 }
 .result-top h2 {
+  margin: 0 0 4px;
+  font-size: var(--fs-small);
+  line-height: 20px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.result-top .verdict {
   margin: 0;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.result-top .band:not(:empty) {
+  display: inline-block;
+  margin-top: 8px;
 }
 #result-heading:focus {
   outline: none;
@@ -1024,9 +1065,10 @@ legend {
   color: var(--text);
 }
 .explainer p:first-of-type {
-  font-size: 1.125rem;
-  line-height: 1.55;
+  font-size: 1rem;
+  line-height: 1.6;
   text-wrap: pretty;
+  color: var(--muted);
 }
 .explainer p:last-child {
   font-size: var(--fs-small);
@@ -1052,31 +1094,52 @@ legend {
   font-size: var(--fs-lead);
 }
 .matches {
-  border-top: 2px solid var(--band);
   background: var(--inset);
+  border-radius: var(--r-outer);
   margin: 24px 0;
-  padding: 20px;
+  padding: 16px 16px 4px;
 }
 .matches h3 {
+  margin: 0;
   font-size: var(--fs-lead);
   line-height: 1.4;
-  margin: 0 0 8px;
+}
+.matches-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.matches-top .kind-tag {
+  margin-left: auto;
+  line-height: 20px;
+}
+.matches-count {
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: var(--r-inner);
+  background: color-mix(in srgb, var(--band) 14%, transparent);
+  color: var(--band);
+  font: 500 var(--fs-caption) / 20px var(--mono);
+  text-align: center;
 }
 .result .matches table {
-  margin: 12px 0 0;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+.result .matches td {
+  padding: 10px 0;
+}
+.result .matches td:last-child {
+  color: var(--muted);
 }
 .matches tr:last-child td {
   border-bottom: 0;
-  padding-bottom: 0;
-}
-.matches .hint {
-  font-size: var(--fs-caption);
-  margin: 8px 0 0;
 }
 .match-leg {
   display: block;
   /* A fixed line, so the kind tag does not push the dates out of line. */
-  line-height: 26px;
+  line-height: 24px;
   white-space: nowrap;
 }
 .match-plus {
@@ -1090,13 +1153,14 @@ legend {
   gap: 4px;
   margin-left: 8px;
   padding: 0 6px;
-  border-radius: 2px;
+  border-radius: var(--r-inner);
   background: var(--fill);
   color: var(--muted);
   font-family: var(--sans);
   font-size: var(--fs-caption);
   line-height: 18px;
   vertical-align: 1px;
+  letter-spacing: 0.01em;
 }
 .kind-tag[data-kind="swap-output"] {
   color: var(--signal);
@@ -1115,13 +1179,15 @@ legend {
 .kind-tag[data-kind="shield"] svg {
   fill: color-mix(in srgb, currentColor 25%, transparent);
 }
-/* The three state pips (UI-3). Filled: a problem was found, in the band colour.
-   "?": unknown, always amber. Empty: a neutral outline. Never green (UI-R7). */
+/* The three state pips (UI-3): the word, then its state in a cell of its own.
+   "!": a problem was found, in the band colour. "?": unknown, always amber. A
+   grey tick: nothing found. Never green (UI-R7). An outlined pip opens the links
+   panel. */
 .pips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: -4px 0 20px;
+  margin: 20px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1129,22 +1195,20 @@ legend {
   --pip: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   min-height: 32px;
   margin: 0;
-  padding: 4px 10px 4px 0;
+  padding: 0 0 0 10px;
   border: 1px solid transparent;
-  border-radius: 2px;
-  background: none;
+  border-radius: var(--r-inner);
+  background: var(--fill);
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-small);
+  font-size: 0.8125rem;
+  overflow: hidden;
 }
-/* Only the pip that opens the links panel is a button, so only it is filled. */
 button.pip {
-  padding-left: 8px;
+  border-color: var(--hairline);
   cursor: pointer;
-  background: var(--fill);
   transition: background-color 160ms;
 }
 button.pip:hover {
@@ -1157,24 +1221,31 @@ button.pip:hover {
   --pip: var(--medium);
 }
 .pip-cue {
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--pip);
-  border-radius: 50%;
+  align-self: stretch;
+  width: 28px;
+  margin-left: 10px;
+  background: color-mix(in srgb, var(--pip) 18%, transparent);
   color: var(--pip);
-  font: 700 10px/1 var(--mono);
+  font: 600 0.8125rem / 1 var(--mono);
 }
-.pip[data-state="filled"] .pip-cue {
-  background: var(--pip);
+.pip[data-state="filled"] .pip-cue::before {
+  content: "!";
+}
+.pip[data-state="empty"] .pip-cue::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateY(-1px) rotate(-45deg);
 }
 /* The two sides of an unshield: balance, fee arrow, recipient. The side the
    user typed is bright; the other follows from the fee. */
 .fee-flow {
   display: grid;
-  grid-template-columns: minmax(0, 160px) 44px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
   gap: 12px;
   text-align: left;
 }
@@ -1188,6 +1259,9 @@ button.pip:hover {
   align-items: center;
   gap: 6px;
   font-size: var(--fs-caption);
+  height: 18px;
+  line-height: 18px;
+  letter-spacing: 0.01em;
 }
 .balance-left {
   display: flex;
@@ -1209,7 +1283,7 @@ button.pip:hover {
 .fee-amount {
   font-family: var(--mono);
   font-size: var(--fs-body);
-  line-height: 1.3;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
 .fee-side[data-typed] .fee-name {
@@ -1219,45 +1293,80 @@ button.pip:hover {
   color: var(--text);
   font-weight: 600;
 }
-/* No names: the icon sits on the line of its amount. */
-.plain .fee-side {
-  grid-template-columns: 14px minmax(0, 1fr);
-  align-items: center;
+/* The recipient ends on the right edge, on the line of the tag or button. */
+.fee-side[data-side="recipient"] {
+  justify-items: end;
+  text-align: right;
 }
-.fee-flow.plain {
-  align-items: center;
-}
+/* The fee: its name on the line of the names, its rate in the arrow. */
 .fee-arrow {
   position: relative;
-  /* Level with the amounts, under the names. */
-  margin-top: 16px;
-  padding-bottom: 13px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  line-height: 1;
+  font-size: var(--fs-caption);
+  line-height: 18px;
   text-align: center;
 }
-.plain .fee-arrow {
-  margin-top: 0;
-  padding-bottom: 11px;
+.fee-rate {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 22px;
+  white-space: nowrap;
 }
-.fee-arrow::before {
+.fee-rate::before,
+.fee-rate::after {
   content: "";
-  position: absolute;
-  inset: auto 1px 6px 0;
-  border-top: 1px solid var(--tick);
+  flex: 1;
+  height: 1px;
+  background: var(--tick);
 }
 .fee-arrow::after {
   content: "";
   position: absolute;
-  right: 1px;
-  bottom: 3px;
+  top: 32px;
+  right: 0;
   width: 6px;
   height: 6px;
   border: solid var(--tick);
   border-width: 1px 1px 0 0;
   transform: rotate(45deg);
+}
+/* No names: icon, amount and arrow on one line, the fee above the arrow. */
+.fee-flow.plain {
+  grid-template-columns: fit-content(46%) minmax(0, 1fr) fit-content(54%);
+  align-items: center;
+  gap: 8px;
+}
+.plain .fee-side {
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+}
+.plain .fee-arrow {
+  width: 72px;
+  max-width: 100%;
+  height: 22px;
+  justify-self: center;
+}
+.plain .fee-rate {
+  position: relative;
+  top: -4px;
+  display: block;
+  line-height: 12px;
+}
+.plain .fee-rate::before {
+  position: absolute;
+  inset: 15px 0 auto;
+}
+.plain .fee-rate::after {
+  content: none;
+}
+.plain .fee-arrow::after {
+  top: 8px;
 }
 .readings {
   display: grid;
@@ -1270,7 +1379,7 @@ button.pip:hover {
   gap: 12px;
   padding: 18px 16px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--r-outer);
   background: var(--fill);
   color: var(--text);
   font: inherit;
@@ -1300,7 +1409,7 @@ button.pip:hover {
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin: 20px 0;
 }
 .reading-swap {
   display: grid;
@@ -1309,7 +1418,7 @@ button.pip:hover {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r-inner);
   background: var(--fill);
   color: var(--signal);
   cursor: pointer;
@@ -1325,12 +1434,20 @@ button.pip:hover {
   gap: 16px 20px;
   padding: 16px;
 }
+@media (min-width: 480px) {
+  .use-flow .fee-flow {
+    max-width: 440px;
+  }
+}
 .use-flow > .fee-amount {
   text-align: left;
 }
 .use-word {
-  padding: 7px 14px;
-  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-inner);
   background: var(--signal);
   color: var(--inset);
   font-weight: 600;
@@ -1341,7 +1458,7 @@ button.pip:hover {
 /* Narrow screens: the amounts take a row of their own, so they do not wrap. */
 @media (max-width: 479px) {
   .fee-flow {
-    grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+    grid-template-columns: auto minmax(60px, 1fr) auto;
     gap: 8px;
   }
   .fee-amount {
@@ -1359,21 +1476,53 @@ button.pip:hover {
     justify-self: start;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 389px) {
   .fee-flow {
-    grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
+    grid-template-columns: auto minmax(44px, 1fr) auto;
+    gap: 6px;
+  }
+  .fee-flow.plain {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .fee-name,
+  .plain .fee-side {
+    gap: 4px;
   }
   .fee-amount {
-    font-size: var(--fs-caption);
+    font-size: 0.6875rem;
+  }
+  .reading-card {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+  .use-flow {
+    padding-inline: 12px;
+  }
+}
+/* The names above the result have said "Fee" once. */
+@media (max-width: 349px) {
+  .result .matches td:first-child {
+    padding-right: 4px;
+    letter-spacing: -0.04em;
+  }
+  .plain .fee-word {
+    display: none;
+  }
+  .plain .fee-arrow {
+    width: 44px;
   }
 }
 .use-score {
-  padding: 5px 8px;
-  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-inner);
   background: color-mix(in srgb, var(--low) 12%, transparent);
   color: var(--low);
   font-family: var(--mono);
-  text-align: center;
 }
 /* The question has no risk level yet, so it takes no risk colour. */
 .result[data-status="ask"] {
@@ -1385,11 +1534,17 @@ button.pip:hover {
 .band:not(:empty) {
   padding: 5px 10px;
   background: color-mix(in srgb, var(--band) 12%, transparent);
-  border-radius: 2px;
+  border-radius: var(--r-inner);
 }
 .score {
   display: flex;
   align-items: baseline;
+  gap: 12px;
+}
+.score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -1397,6 +1552,7 @@ button.pip:hover {
   font-size: 5.5rem;
   line-height: 0.95;
   font-family: var(--mono);
+  letter-spacing: -0.06em;
 }
 .score-max {
   font-size: var(--fs-small);
@@ -1430,7 +1586,7 @@ button.pip:hover {
   display: block;
   width: 100%;
   height: 64px;
-  margin: 16px 0 24px;
+  margin: 20px 0 24px;
 }
 .result-copy p {
   margin-bottom: 16px;
@@ -1486,6 +1642,7 @@ button.pip:hover {
   padding: 20px;
   background: var(--inset);
   margin-top: 24px;
+  border-radius: var(--r-outer);
 }
 .safer > p:first-child {
   font-weight: 500;
@@ -1566,15 +1723,34 @@ footer p {
 [hidden] {
   display: none !important;
 }
+/* Wide screens show the menu in the header: no button, nothing to open. */
+@media (min-width: 768px) {
+  .nav-toggle {
+    display: none;
+  }
+  .site-nav,
+  .site-nav[hidden] {
+    display: flex !important;
+    position: static;
+    flex-direction: row;
+    gap: 4px;
+    min-width: 0;
+    margin-right: -12px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .nav-link {
+    color: var(--muted);
+  }
+}
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.nav-link[aria-current="page"] {
-  color: var(--signal);
 }
 .toc ol {
   list-style: none;
@@ -1595,10 +1771,11 @@ footer p {
   padding-left: 12px;
 }
 .toc-title {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--fs-caption);
   color: var(--muted);
   margin: 0 0 8px;
+  font-weight: 500;
 }
 .toc {
   padding-bottom: 16px;
@@ -1608,10 +1785,12 @@ footer p {
 .reading h2,
 .reading h3 {
   scroll-margin-top: 24px;
+  margin: 32px 0 8px;
 }
 .reading h2 {
-  font-size: var(--fs-lead);
-  margin: 40px 0 12px;
+  font-size: 1.375rem;
+  margin: 56px 0 12px;
+  letter-spacing: -0.015em;
 }
 .reading h3 {
   font-size: var(--fs-body);
@@ -1634,6 +1813,7 @@ h3:hover .anchor,
 }
 .reading p,
 .reading li {
+  line-height: 1.65;
   font-size: var(--fs-body);
   color: var(--muted);
 }
@@ -1669,6 +1849,9 @@ h3:hover .anchor,
 }
 .reading th {
   font-weight: 500;
+  font-size: var(--fs-caption);
+  color: var(--muted);
+  letter-spacing: 0.01em;
 }
 .reading td {
   color: var(--muted);
@@ -1677,16 +1860,28 @@ h3:hover .anchor,
   font-family: var(--mono);
   font-size: 0.875em;
 }
+.reading :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: var(--r-inner);
+  background: var(--fill);
+  color: var(--text);
+}
+.reading :is(p, li) > code {
+  overflow-wrap: anywhere;
+}
+/* The code scrolls beside the copy button, never under it. */
 .reading pre {
   position: relative;
+  padding-right: 52px;
   background: var(--inset);
-  border: 1px solid var(--line);
-  padding: 16px;
-  overflow-x: auto;
+  border-radius: var(--r-outer);
   font-size: var(--fs-small);
   line-height: 1.5;
 }
 .reading pre code {
+  display: block;
+  padding: 16px 0 16px 16px;
+  overflow-x: auto;
   font-size: inherit;
 }
 .doc-meta {
@@ -1709,8 +1904,7 @@ h3:hover .anchor,
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-.doc-tools button,
-.copy-code {
+.doc-tools button {
   font: inherit;
   color: inherit;
   background: none;
@@ -1722,9 +1916,30 @@ h3:hover .anchor,
 }
 .copy-code {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  font-size: var(--fs-caption);
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-inner);
+  background: var(--inset);
+  color: var(--muted);
+  cursor: pointer;
+}
+.copy-code:hover {
+  color: var(--signal);
+}
+.copy-code svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 @media (max-width: 767px) {
   /* Main sections only on phones, so the title stays near the top. */
@@ -1745,6 +1960,9 @@ h3:hover .anchor,
    name, then the short columns as labelled lines, then the last column in
    full. No column is pushed off the screen. */
 @media (max-width: 639px) {
+  .reading td code {
+    padding-inline: 2px;
+  }
   .reading table.stack thead {
     position: absolute;
     width: 1px;
@@ -1788,8 +2006,8 @@ h3:hover .anchor,
   }
   .doc-layout {
     display: grid;
-    grid-template-columns: 168px minmax(0, 1fr);
-    gap: 40px;
+    grid-template-columns: 196px minmax(0, 1fr);
+    gap: 32px;
   }
   .toc {
     position: sticky;
@@ -1798,6 +2016,17 @@ h3:hover .anchor,
     max-height: calc(100vh - 48px);
     overflow-y: auto;
     border-bottom: 0;
+  }
+  .toc li a {
+    padding-left: 14px;
+    border-left: 2px solid var(--line);
+  }
+  .toc .toc-3 a {
+    padding-left: 26px;
+  }
+  .toc a[aria-current] {
+    color: var(--text);
+    border-left-color: var(--signal);
   }
 }
 details {
@@ -1814,12 +2043,32 @@ summary {
   align-items: center;
   gap: 12px;
 }
-summary::before {
-  content: "▸";
-  color: var(--muted);
+summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: -4px 4px 0 auto;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
-details[open] summary::before {
-  transform: rotate(90deg);
+details[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+/* One square per link question, lit once it is answered. */
+.answered {
+  display: inline-flex;
+  gap: 3px;
+}
+.answered i {
+  width: 8px;
+  height: 8px;
+  background: var(--line);
+}
+.answered i.on {
+  background: var(--signal);
 }
 details p {
   margin: 12px 0 0;
@@ -1937,10 +2186,6 @@ details p {
   .pulse-time span + span {
     margin-left: 8px;
   }
-  .matches {
-    padding: 16px 12px;
-    margin-inline: -4px;
-  }
   .result table {
     font-size: var(--fs-caption);
   }
@@ -1976,19 +2221,16 @@ details p {
   form {
     padding: 4px 0 16px;
   }
-  .choice input:checked + span::before {
-    margin-right: 4px;
-  }
 }
 /* Narrow phones: an amount and its kind tag do not fit on one line, so the tag
    goes under the amount. Each line of both columns takes two rows, so the
    dates stay level with their amounts. */
 @media (max-width: 419px) {
-  .matches .match-leg {
+  .matches td:has(.kind-tag) .match-leg,
+  .matches td:has(.kind-tag) + td .match-leg {
     height: 50px;
-    line-height: 24px;
   }
-  .matches .kind-tag {
+  .matches td .kind-tag {
     display: flex;
     width: max-content;
     margin: 2px 0 0;
