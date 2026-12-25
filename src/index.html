@@ -93,6 +93,7 @@
           <div class="pulse-top">
             <h2 id="pulse-heading">Pool activity</h2>
             <p class="pulse-period sr-only" id="activity-period">WETH · last 3 days</p>
+            <a class="activity-about" href="/how-it-works/#data" title="About this data"><span class="sr-only">About this data</span></a>
           </div>
           <dl class="pulse-stats">
             <div class="deposit-stat">
@@ -146,13 +147,10 @@
               >
             </p>
           </div>
-          <div class="pulse-bottom">
-            <p id="activity-help" class="sr-only">
-              {{PULSE_UPDATED}} Hover or tap to inspect an hour, or use the arrow
-              keys, Home, and End to move.
-            </p>
-            <a class="activity-about" href="/how-it-works/#data">About this data</a>
-          </div>
+          <p id="activity-help" class="sr-only">
+            {{PULSE_UPDATED}} Hover or tap to inspect an hour, or use the arrow
+            keys, Home, and End to move.
+          </p>
         </section>
         <div class="notice" id="notice" role="status" hidden></div>
         <noscript>
@@ -168,8 +166,9 @@
           <fieldset class="tokens" id="tokens">
             <legend class="sr-only">Token</legend>
             <div class="token-row">
-              <div class="chips" id="token-chips"></div>
+              <span class="token-label" aria-hidden="true">Token</span>
               <span class="chain-tag"><span class="sr-only">Chain: </span>Ethereum</span>
+              <div class="chips" id="token-chips"></div>
             </div>
             <span class="sr-only" id="token-not-covered">Not supported. railcheck only checks WETH, USDT, and USDC on Ethereum.</span>
             <span class="sr-only" id="token-loading">Pool data is still loading.</span>
@@ -195,11 +194,13 @@
                 spellcheck="false"
                 aria-describedby="amount-error"
                 placeholder="0.00"
-              /><span>ETH</span>
+              /><button class="clear" id="amount-clear" type="button" aria-label="Clear amount">
+                <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1 1l6 6M7 1 1 7" /></svg></button
+              ><span>ETH</span>
             </div>
             <p class="error" id="amount-error" hidden></p>
             <fieldset class="group constraint">
-              <legend id="constraint-legend">Is this amount flexible?</legend>
+              <legend id="constraint-legend">Flexible amount?</legend>
               <div class="choices pair">
                 <label class="choice"><input type="radio" name="constraint" value="fixed" /><span>No, fixed</span></label
                 ><label class="choice"><input type="radio" name="constraint" value="flexible" checked /><span id="flexible-label">Yes, down to 70%</span></label>
@@ -208,7 +209,7 @@
           </div>
           <div class="step" id="unshield-options">
             <details class="links" id="links">
-              <summary id="links-toggle">Address links</summary>
+              <summary id="links-toggle">Address links<span class="answered" id="answered" aria-hidden="true"></span></summary>
               <fieldset class="group link-row">
                 <legend>Unshielding to the same address that shielded?</legend>
                 <div class="choices">{{ADDRESS_REUSE}}</div>
@@ -226,7 +227,7 @@
                 <div class="choices">{{SWAP_GAS_PAYER}}</div>
               </fieldset>
             </details>
-            <label class="balance-label" for="balance">Private balance (optional)</label>
+            <label class="balance-label" for="balance">Private balance <small>Optional</small></label>
             <div class="amount-wrap">
               <input
                 id="balance"
@@ -243,16 +244,17 @@
           <button class="primary" id="check-button" type="submit">Check amount</button>
         </form>
         <section class="result" id="result" hidden aria-busy="false">
-          <div class="result-top">
+          <div class="result-top" id="result-top">
             <h2 id="result-heading" tabindex="-1">Risk score</h2>
+            <div id="verdict"></div>
             <span class="band" id="band"></span>
           </div>
-          <div id="reading" hidden></div>
-          <ul class="pips" id="pips" aria-label="Checks" hidden></ul>
           <div id="readout" hidden>
-            <div class="score" aria-hidden="true">
-              <span class="score-value" id="score">0</span
-              ><span class="score-max">/ 100</span>
+            <div class="score-row" id="score-row">
+              <div class="score" aria-hidden="true">
+                <span class="score-value" id="score">0</span
+                ><span class="score-max">/ 100</span>
+              </div>
             </div>
             <div
               class="meter"
@@ -265,6 +267,8 @@
               {{METER}}
             </div>
           </div>
+          <div id="reading" hidden></div>
+          <ul class="pips" id="pips" aria-label="Checks" hidden></ul>
           <canvas id="crowd" aria-hidden="true"></canvas>
           <section class="matches" id="matches" aria-labelledby="matches-heading" hidden></section>
           <p id="scan-label" class="scan-label" hidden>Checking shields…</p>

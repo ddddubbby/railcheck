@@ -649,15 +649,15 @@ test("the word counter skips hidden text, numbers, data rows and closed folds", 
     <section id="matches"><h3>Match heading</h3><table><thead><tr><th>Sent</th></tr></thead>
     <tbody><tr><td><span>1.5 ETH</span> <span class="kind-tag">Swap output</span></td><td>3 Oct 2026</td></tr>
     <tr><td><span>1.4 ETH</span> <span class="kind-tag">Swap output</span> <span class="kind-tag">Shield</span></td><td>2 Oct 2026</td></tr></tbody></table></section>
-    <details><summary>What does this mean?</summary><p>no</p>no</details>
+    <details><summary>What this means</summary><p>no</p>no</details>
     <details id="opened"><summary>Open</summary><p>Shown</p></details></div>`);
   document.getElementById("opened").open = true;
   assert.deepEqual(count(document.getElementById("root")), [
     "Two", "words", "Drawn", "Your", "amount", "Check", "Pick", "one", "Match", "heading", "Sent", "Swap", "output",
-    "Shield", "What", "does", "this", "mean?", "Open", "Shown",
+    "Shield", "What", "this", "means", "Open", "Shown",
   ]);
   // Strict: every kind tag counts.
-  assert.equal(count(document.getElementById("root"), { tagsOnce: false }).length, 22);
+  assert.equal(count(document.getElementById("root"), { tagsOnce: false }).length, 21);
 });
 
 // UI-R5: no paragraph in the form, except errors (p.error).
@@ -712,7 +712,7 @@ test("the token chips render from the config, WETH checked, with the Ethereum ta
     assert.deepEqual([...page.document.querySelectorAll("input[name=token]:checked")].map((i) => i.value), ["weth"]);
     for (const [i, t] of TOKENS.entries()) {
       assert.equal(chips[i].dataset.covered, String(t.covered));
-      assert.equal(!!chips[i].querySelector(".dash[aria-hidden=true]"), !t.covered, `${t.label}: the dash marks a token that is not covered`);
+      assert.equal(chips[i].querySelector("input").hasAttribute("aria-describedby"), !t.covered, `${t.label}: a token that is not covered says why`);
     }
     // A native radio group with an accessible name.
     const group = page.$("tokens");
@@ -740,7 +740,7 @@ test("a token that is not covered turns the form off before typing, and WETH tur
       assert.equal(form.dataset.covered, "false", `${token}: the form shows the not-covered state`);
       for (const step of form.querySelectorAll(".step")) assert.ok(step.hasAttribute("inert"), `${token}: the steps are inert`);
       const chip = form.querySelector(`input[name=token][value=${token}]`);
-      assert.ok(chip.closest(".chip").querySelector(".dash"), `${token}: the chip shows the dash`);
+      assert.equal(chip.closest(".chip").dataset.covered, "false", `${token}: the chip takes the dashed outline`);
       // A stable whose pool is not published, or not complete, says so.
       const why = token === "other" ? "token-not-covered" : "token-incomplete";
       assert.equal(chip.getAttribute("aria-describedby"), why);
@@ -785,7 +785,7 @@ test("a change during the scan drops the check in flight: no stale result, focus
       worker.release();
       await new Promise((r) => setTimeout(r, 50));
       assert.ok(page.$("result").hidden, `${name}: the late reply shows no result`);
-      assert.equal(page.$("result-copy").children.length, 0, `${name}: no result copy`);
+      assert.equal(page.$("verdict").children.length + page.$("result-copy").children.length, 0, `${name}: no result copy`);
       assert.equal(page.$("announcement").textContent, "", `${name}: no announcement`);
       assert.equal(focused, 0, `${name}: focus does not move`);
     }
@@ -820,7 +820,6 @@ test("R3.4: USDT and USDC are covered when their pools load complete; an incompl
     for (const id of ["usdt", "usdc"]) {
       const chip = chipOf(page, id);
       assert.equal(chip.dataset.covered, "true", `${id}: covered`);
-      assert.ok(!chip.querySelector(".dash"), `${id}: no dash`);
       assert.ok(!chip.querySelector("input").hasAttribute("aria-describedby"), `${id}: no not-covered note`);
       page.choose("token", id);
       assert.equal(page.$("amount").disabled, false, `${id}: the form is on`);
@@ -838,7 +837,6 @@ test("R3.4: USDT and USDC are covered when their pools load complete; an incompl
     assert.deepEqual([...partial.fetched].sort(), POOL_URLS);
     const chip = chipOf(partial, "usdt");
     assert.equal(chip.dataset.covered, "false");
-    assert.ok(chip.querySelector(".dash[aria-hidden=true]"), "the dash marks it");
     assert.equal(chip.querySelector("input").getAttribute("aria-describedby"), "token-incomplete");
     assert.equal(chipOf(partial, "usdc").dataset.covered, "true", "USDC is not affected");
     partial.type("amount", "1000");
@@ -875,7 +873,7 @@ test("R3.4: USDT amounts use 6 decimals; a 7th is rejected, and a token change r
     assert.equal(message.amount, "1000.123456");
     // The amount after the fee, once a form hint, is in the result fold.
     assert.ok(
-      [...page.$("result-copy").querySelectorAll("details p")].some((p) => /^(The recipient gets 997\.623148 USDT\.|Same risk level before or after the fee\.)/.test(p.textContent)),
+      [...page.$("result-copy").querySelectorAll("details p")].some((p) => /^(The recipient gets 997\.623148 USDT after RAILGUN's 0\.25% fee\.|Same risk level before or after RAILGUN's 0\.25% fee\.)/.test(p.textContent)),
       "the amount after the fee, or that both sides give the same level",
     );
   } finally {
@@ -1089,8 +1087,8 @@ test("UI-R2: the check runs with only token and amount, and the result is incomp
     assert.match(css, /--medium:\s*#e8c36a/, "Medium is the amber token");
     // The Links pip carries "not sure" now (R1.7): no sentence repeats it (UI-R3).
     assert.equal(page.document.querySelector(".pip[data-pip=links]").dataset.state, "unknown");
-    assert.doesNotMatch(page.$("result-copy").textContent, /not sure|No issues in/);
-    assert.equal(page.$("result-copy").querySelector(".verdict").textContent, "Amount blends in; other checks are incomplete.");
+    assert.doesNotMatch(page.$("result").textContent, /not sure|No issues in/);
+    assert.equal(page.$("verdict").textContent, "Amount blends in; other checks are incomplete.");
   } finally {
     page.close();
   }
@@ -1196,8 +1194,8 @@ test("each toggle maps to its context value, the swap gas payer included", async
     const a = page.plan().result.assessment;
     assert.deepEqual(a.addressLinks.reasons, ["swap-gas-payer"]);
     assert.ok(a.score >= 90);
-    assert.match(page.$("result-copy").textContent, /A public wallet paid the swap gas\./);
-    assert.doesNotMatch(page.$("result-copy").textContent, /Use another/);
+    assert.match(page.$("verdict").textContent, /A public wallet paid the swap gas\./);
+    assert.doesNotMatch(page.$("result").textContent, /Use another/);
   } finally {
     page.close();
   }
@@ -1221,7 +1219,7 @@ test("a toggle change re-runs the check in place; a reply for the old answers is
     assert.equal(page.sent.at(-1).context.addressReuse, true);
     await settled(page, "the re-run");
     assert.equal(page.$("band").textContent, "Critical");
-    assert.match(page.$("result-copy").textContent, /Same address as the shield\./);
+    assert.match(page.$("verdict").textContent, /Same address as the shield\./);
     assert.equal(focused, 0, "a re-run leaves focus in the panel");
 
     // A change while the check is in flight: the old reply never renders.
@@ -1232,7 +1230,7 @@ test("a toggle change re-runs the check in place; a reply for the old answers is
     await wait(() => worker.replies() > 1, "the second reply");
     worker.release();
     await settled(page, "the result for the last answers");
-    assert.match(page.$("result-copy").textContent, /Past transfer links these addresses\./);
+    assert.match(page.$("verdict").textContent, /Past transfer links these addresses\./);
     assert.equal(page.plan().result.assessment.addressLinks.reasons[0], "past-transfer");
 
     // No result on screen: a toggle does not start a check.
@@ -1365,10 +1363,10 @@ test("UI-3: the pips follow the three parts of the result, for each status", asy
       assert.deepEqual(words(visibleLines(pip).join(" ")), [label], `${name}: ${label} shows one word`);
       assert.equal(visibleLines(pip).includes("?"), pip.dataset.state === "unknown", `${name}: "?" marks unknown only`);
       assert.ok(pip.querySelector(".pip-cue[aria-hidden=true]"), `${name}: ${label} has a cue`);
-      assert.match(pip.textContent.trim(), new RegExp(`^\\??${label}: [a-z ]+$`), `${name}: ${label} has a spoken state`);
+      assert.match(pip.textContent.trim(), new RegExp(`^${label}: [a-z ]+\\??$`), `${name}: ${label} has a spoken state`);
     }
     // UI-R3: no sentence repeats a pip.
-    assert.doesNotMatch(page.$("result-copy").firstElementChild.textContent, /not sure|links them/i, name);
+    assert.doesNotMatch(page.$("verdict").firstElementChild.textContent, /not sure|links them/i, name);
   }
 });
 
@@ -1519,9 +1517,9 @@ test("UI-4, UI-R6, UI-R8: the matches panel stays open under the crowd, with a k
     const box = page.$("matches"),
       order = [...panel.children].map((c) => c.id);
     assert.ok(!box.hidden);
-    // Directly under the meter: readout, crowd, matches, then the copy.
+    // Under the meter: the amounts, the checks, the crowd, the matches, then the copy.
     const at = order.indexOf("readout");
-    assert.deepEqual(order.slice(at, at + 3), ["readout", "crowd", "matches"]);
+    assert.deepEqual(order.slice(at, at + 5), ["readout", "reading", "pips", "crowd", "matches"]);
     assert.ok(!box.closest("details"), "not in a fold");
     const legs = plan.sets.flatMap((set) => set.deposits),
       tags = [...box.querySelectorAll("tbody .kind-tag")];

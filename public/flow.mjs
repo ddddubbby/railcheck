@@ -3,7 +3,7 @@
 import { parseAmount, formatWei, afterUnshieldFee, beforeUnshieldFee, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "./lib/engine/index.mjs";
 
 // Token chips: the one source for the chip row. Adding a token is a one-line
-// change here. `covered: false` shows the dash and turns the form off. A token
+// change here. `covered: false` dashes the outline and turns the form off. A token
 // with `pool: true` starts as not covered and turns covered when the worker
 // reports its pool loaded, verified and complete (a full 180-day window). The
 // first entry is the default.
@@ -131,8 +131,7 @@ function load() {
 }
 
 // One radio per token. Built before the form shows. When the pools load, the
-// chips are updated in place: the tick and the dash take the same room, so
-// nothing moves.
+// chips are updated in place.
 function chips(update = false) {
   if (update) {
     for (const chip of $("token-chips").children) face(chip, TOKENS.find((t) => t.id === chip.querySelector("input").value));
@@ -152,19 +151,12 @@ function chips(update = false) {
 }
 function face(chip, token) {
   const input = chip.querySelector("input"),
-    box = chip.querySelector("span"),
     on = covered[token.id];
   chip.dataset.covered = on;
   if (on) input.removeAttribute("aria-describedby");
   else
     input.setAttribute("aria-describedby", !token.pool ? "token-not-covered" : settled ? "token-incomplete" : "token-loading");
-  box.replaceChildren();
-  if (!on) {
-    const dash = el("span", undefined, "dash");
-    dash.setAttribute("aria-hidden", "true");
-    box.append(dash);
-  }
-  box.append(token.label);
+  chip.querySelector("span").textContent = token.label;
 }
 const token = () => TOKENS.find((t) => t.id === value("token")) || TOKENS[0];
 // Fail early: a token that is not covered turns the form off before any typing.
@@ -204,7 +196,7 @@ function reparse() {
 function sync() {
   const shield = action() === "shield";
   $("amount-label").textContent = shield ? "Amount to shield" : "Amount to unshield";
-  $("constraint-legend").textContent = "Is this amount flexible?";
+  $("constraint-legend").textContent = "Flexible amount?";
   $("flexible-label").textContent = shield ? "Yes, within 10%" : "Yes, down to 70%";
   $("unshield-options").hidden = shield;
   $("check-button").textContent = shield ? "Check shield amount" : "Check unshield amount";
@@ -278,6 +270,7 @@ function submit(event, options = {}) {
   $("readout").hidden = true;
   $("band").textContent = "";
   $("result-copy").replaceChildren();
+  $("verdict").replaceChildren();
   $("pips").hidden = true;
   $("reading").hidden = true;
   canvas.hidden = false;
@@ -375,7 +368,7 @@ const PIP = {
   links: { label: "Links", says: { filled: "found", unknown: "unknown", empty: "none reported" } },
   coverage: { label: "Coverage", says: { unknown: "limited", empty: "complete" } },
 };
-// One pip per part: a cue and a one-word label. The state is in the accessible
+// One pip per part: a one-word label and a cue. The state is in the accessible
 // name only ("Links: unknown"). Links opens the links panel in place (UI-5);
 // Coverage does too when the missing part is the rest-of-shield answer.
 function pips(a) {
@@ -392,7 +385,7 @@ function pips(a) {
         cue.setAttribute("aria-hidden", "true");
         pip.dataset.pip = name;
         pip.dataset.state = state;
-        pip.append(cue, label, el("span", `: ${says[state]}`, "sr-only"));
+        pip.append(label, el("span", `: ${says[state]}`, "sr-only"), cue);
         if (opens) {
           pip.type = "button";
           pip.setAttribute("aria-controls", "links");
@@ -449,7 +442,14 @@ function feeFlow(leaves, typed, { exact = false, named = true } = {}) {
     name.append(icon(path));
     if (named) name.append(label);
     cell.append(name, el("span", sign + formatWei(amounts[side], exact ? undefined : Math.min(side === typed ? 9 : 6, asset.decimals), asset), "fee-amount"));
-    if (side === "recipient") box.append(el("span", "0.25%", "fee-arrow"));
+    if (side === "recipient") {
+      const arrow = el("span", undefined, "fee-arrow"),
+        rate = el("span", "0.25%", "fee-rate");
+      if (named) arrow.append(el("span", "Fee"));
+      else rate.append(el("span", " fee", "fee-word"));
+      arrow.append(rate);
+      box.append(arrow);
+    }
     box.append(cell);
   }
   return box;
@@ -483,7 +483,7 @@ function ask({ balance, recipient }) {
     card.onclick = () => pick(side);
     choices.append(card);
   }
-  show("", [heading, choices]);
+  show("", [heading], [choices]);
 }
 // Above a result: the amounts it is for, and a way to turn them round.
 function reading({ means: side, other }, a) {
@@ -506,7 +506,7 @@ function reading({ means: side, other }, a) {
   box.append(swap);
 }
 // First level (UI-3): band, meter, pips, one verdict line and what to do.
-// Everything that explains it waits in "What does this mean?".
+// Everything that explains it waits in "What this means".
 function render({ result: r, sets, lit, count, manifest, means: side, other }) {
   const a = r.assessment,
     parts = [],
@@ -521,7 +521,7 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
     draw([]);
     return show("Not checked", [
       el("p", a.findings[0].code === "stale-data" ? "Pool data is out of date. Refresh later." : "Pool data doesn't cover 180 days.", "verdict"),
-    ]);
+    ], []);
   }
   const band = a.status === "incomplete" ? "Incomplete" : a.band;
   // UI-R7: incomplete takes the amber state, never the green one.
@@ -533,7 +533,7 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
   pips(a);
   matches(lastSets);
   draw(lastLit);
-  parts.push(el("p", headline(a), "verdict"));
+  const verdict = [el("p", headline(a), "verdict")];
   const found = a.findings.find((f) => f.code === "address-link");
   if (found) notes.push(el("p", "Changing the amount won't remove an address link."));
   if (a.status === "attention" && !found) {
@@ -570,7 +570,7 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
     const left = el("p", undefined, "hint balance-left");
     left.append(icon(SIDE.balance.path), el("span", "Balance: ", "sr-only"), `${eth(r.remainingBalance)} left`);
     // Right under the verdict: it is for the amount checked, not a suggested one.
-    parts.splice(1, 0, left);
+    verdict.push(left);
   }
   // The table comes first, so its explanation leads the fold.
   if (lastSets.length)
@@ -597,18 +597,18 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
         })
       : [];
   const details = el("details");
-  details.append(el("summary", "What does this mean?"), ...notes);
+  details.append(el("summary", "What this means"), ...notes);
   if (typed === null)
     details.append(
       el(
         "p",
         a.action === "shield"
           ? `The pool records ${eth(a.amounts.poolCredit)}.`
-          : `The recipient gets ${eth(a.amounts.recipientAmount)}.`,
+          : `The recipient gets ${eth(a.amounts.recipientAmount)} after RAILGUN's 0.25% fee.`,
       ),
     );
   else {
-    details.append(el("p", "Same risk level before or after the fee. The higher score is shown."));
+    details.append(el("p", "Same risk level before or after RAILGUN's 0.25% fee. The higher score is shown."));
     if (last.balance) {
       const left = (leaves) => `${formatWei(parseAmount(last.balance, asset) - leaves, 6, asset)} ${unit()}`;
       details.append(el("p", `Balance left: ${left(typed)}, or ${left(beforeUnshieldFee(typed)[0])} if the recipient gets ${eth(typed)}.`, "hint"));
@@ -625,7 +625,7 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
     );
   if (a.action === "unshield" && a.modelScore !== a.score) details.append(el("p", `Amount score ${a.modelScore}.`));
   if (a.notes.includes("split-completes-total")) details.append(el("p", "If you unshield the rest later, observers can add the two together to match your original shield."));
-  details.append(el("p", "Filled dot: issue found · ?: unknown · Empty dot: clear.", "hint"));
+  details.append(el("p", "!: issue found · ?: unknown · ✓: clear.", "hint"));
   details.append(el("p", `Checked: amount${answers.length ? ", " + answers.join(", ") : ""}. Not covered: timing, IP addresses.`, "hint"));
   details.append(el("p", `Based on ${count.toLocaleString("en")} shields over 180 days (updated ${date(manifest.dataTime)}).`, "hint"));
   // What shield and unshield mean: a link that was a hint in the form (UI-R5).
@@ -635,20 +635,25 @@ function render({ result: r, sets, lit, count, manifest, means: side, other }) {
   words.append(link);
   details.append(words);
   parts.push(details);
-  show(band, parts);
+  show(band, verdict, parts);
 }
 // The shields an unshield of this amount could be linked to, open right under
 // the meter and its pixel crowd: they are the reason for the score, so they
 // never hide in the fold (UI-4, UI-R6). No sentence here: the heading, the data
-// and a kind tag per row. The column names are for screen readers; the fold
+// and a kind tag, per row when the kinds differ. The column names are for screen readers; the fold
 // explains them.
 function matches(sets) {
   const box = $("matches");
   box.hidden = !sets.length;
   if (!sets.length) return box.replaceChildren();
-  const heading = el("h3", "Matches");
+  const heading = el("h3", "Matches"),
+    top = el("div", undefined, "matches-top"),
+    kinds = new Set(sets.flatMap((set) => set.deposits.map(kindOf)));
   heading.id = "matches-heading";
-  box.replaceChildren(heading, matchTable(sets));
+  top.append(heading, el("span", String(sets.length), "matches-count"));
+  // One kind only: its tag shows once, not on every row.
+  if (kinds.size === 1) top.append(kindTag([...kinds][0]));
+  box.replaceChildren(top, matchTable(sets, kinds.size > 1));
 }
 // Kind tags (UI-4, UI-R8): a shield sent from an address, or a swap output made
 // by a private swap. The engine calls the second a "reshield"; the page never does.
@@ -657,6 +662,7 @@ const KIND = {
   shield: { label: "Shield", path: "M6 1 10.5 2.8V6c0 2.6-1.9 4.4-4.5 5C3.4 10.4 1.5 8.6 1.5 6V2.8Z" },
   "swap-output": { label: "Swap output", path: "M1.5 4h8M7 1.5 9.5 4 7 6.5M10.5 8h-8M5 5.5 2.5 8 5 10.5" },
 };
+const kindOf = (d) => (d.kind === "reshield" ? "swap-output" : "shield");
 function icon(path) {
   const icon = document.createElementNS(SVG, "svg"),
     line = document.createElementNS(SVG, "path");
@@ -674,7 +680,7 @@ function kindTag(kind) {
   tag.append(icon(path), label);
   return tag;
 }
-function matchTable(sets) {
+function matchTable(sets, tagged) {
   const table = el("table"),
     head = table.createTHead(),
     row = head.insertRow(),
@@ -701,19 +707,27 @@ function matchTable(sets) {
     set.deposits.forEach((d, i) => {
       const leg = el("span", undefined, "match-leg");
       if (i) leg.append(el("span", "+ ", "match-plus"));
-      leg.append(sent(d.amount), kindTag(d.kind === "reshield" ? "swap-output" : "shield"));
+      leg.append(sent(d.amount));
+      if (tagged) leg.append(kindTag(kindOf(d)));
       amounts.append(leg);
       dates.append(el("span", date(d.time), "match-leg"));
     });
   }
   return table;
 }
-function show(band, parts) {
+// `verdict` is the line that answers, and what belongs right under it; `parts`
+// come after the evidence. The band sits by the score, or under the verdict when
+// there is no score.
+function show(band, verdict, parts) {
   $("band").textContent = band || "";
+  $($("readout").hidden ? "result-top" : "score-row").append($("band"));
+  $("verdict").replaceChildren(...verdict);
+  // A question has no risk to name yet: its heading is for screen readers.
+  $("result-heading").classList.toggle("sr-only", panel.dataset.status === "ask");
   $("result-heading").textContent = action() === "shield" ? "Shield risk" : "Unshield risk";
   $("result-copy").replaceChildren(...parts);
   panel.hidden = false;
-  $("announcement").textContent = `${band ? band + ". " : ""}${parts[0].textContent}`;
+  $("announcement").textContent = `${band ? band + ". " : ""}${verdict[0].textContent}`;
   if (quiet) return;
   $("result-heading").focus({ preventScroll: true });
   panel.scrollIntoView({ block: "start", behavior: reduced.matches ? "instant" : "smooth" });
@@ -728,6 +742,7 @@ function choose(amount, leaves = false) {
   taken = leaves ? $("amount").value : null;
   if (action() === "unshield" && value("restOfDeposit") === "yes")
     form.querySelector("input[name=restOfDeposit][value=no]").checked = true;
+  answered();
   submit();
 }
 // A changed input makes the old result stale, and the check in flight too: its
@@ -738,6 +753,15 @@ function drop() {
   stop();
   panel.hidden = true;
 }
+// One square per link question, lit once it is answered.
+function answered() {
+  $("answered").replaceChildren(...Object.entries(LINKS).map(([q, map]) => el("i", undefined, Object.hasOwn(map, value(q) ?? "") ? "on" : "")));
+}
+$("amount-clear").onclick = () => {
+  $("amount").value = "";
+  $("amount").dispatchEvent(new Event("input", { bubbles: true }));
+  $("amount").focus();
+};
 // A changed input also clears its own error.
 form.addEventListener("input", (e) => {
   // A link toggle also fires "change", which re-runs the check: leave it to that.
@@ -756,6 +780,7 @@ form.addEventListener("change", (e) => {
     coverage();
   }
   if (e.target.name === "action") sync();
+  if (Object.hasOwn(LINKS, e.target.name)) answered();
   // A toggle changed while a result shows (or a check runs): check again, so
   // the result never stays stale. drop() ends the check in flight first.
   const again = Object.hasOwn(LINKS, e.target.name) && !panel.hidden;
@@ -776,4 +801,5 @@ form.addEventListener("submit", submit);
 chips();
 coverage();
 sync();
+answered();
 load();

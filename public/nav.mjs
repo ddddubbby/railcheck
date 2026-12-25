@@ -100,3 +100,30 @@ if (!toggle || !menu) {
       close({ restore: false });
   });
 }
+
+// The contents list marks the section on screen: the last heading above the top
+// third of the window.
+const sections = [...document.querySelectorAll(".toc a")]
+  .map((link) => ({ link, heading: document.getElementById(decodeURIComponent(link.hash.slice(1))) }))
+  .filter((s) => s.heading);
+if (sections.length) {
+  let queued = false;
+  const mark = () => {
+    queued = false;
+    const line = window.innerHeight / 3,
+      end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2,
+      above = sections.filter((s) => s.heading.getBoundingClientRect().top <= line),
+      current = end ? sections.at(-1) : above.at(-1) || sections[0];
+    for (const s of sections) {
+      if (s === current) s.link.setAttribute("aria-current", "true");
+      else s.link.removeAttribute("aria-current");
+    }
+  };
+  const queue = () => {
+    if (!queued) requestAnimationFrame(mark);
+    queued = true;
+  };
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", queue);
+  mark();
+}
