@@ -1295,15 +1295,12 @@ button.pip:hover {
 .reading-card:active::after {
   background: var(--signal);
 }
-.reading {
+#reading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   gap: 12px;
   margin-bottom: 20px;
-}
-.reading[hidden] {
-  display: none;
 }
 .reading-swap {
   display: grid;
