@@ -1,6 +1,6 @@
 // One flow for shield and unshield: assess, optionally adjust, review.
 // Amounts and answers stay in memory: no storage, no URL, no network after load.
-import { parseAmount, formatWei, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "./lib/engine/index.mjs";
+import { parseAmount, formatWei, afterUnshieldFee, beforeUnshieldFee, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "./lib/engine/index.mjs";
 
 // Token chips: the one source for the chip row. Adding a token is a one-line
 // change here. `covered: false` shows the dash and turns the form off. A token
@@ -35,7 +35,13 @@ let worker,
   start = 0,
   frame,
   lastSets = [],
-  lastLit = [];
+  lastLit = [],
+  // What a typed unshield amount is in the user's wallet: "balance" (it leaves the
+  // private balance) or "recipient" (they get it). Unknown until the user picks; then
+  // kept for this page only.
+  means,
+  // A suggested amount the user took before picking: it is what leaves the balance.
+  taken = null;
 // The links panel (UI-5): four optional toggles, "?" (unsure) by default. Each
 // name is the engine context field; "?" is undefined, never "no".
 const LINKS = {
@@ -99,13 +105,14 @@ function load() {
     if (data.id !== request) return;
     // Never one token's result under another token's chip.
     if (data.token && data.token !== token().id) return;
-    if (data.type === "plan") {
+    if (data.type === "plan" || data.type === "ask") {
       // Keep the scan on screen briefly so the result does not flash.
       // aria-busy stays true until render puts the result on the page.
       const wait = reduced.matches ? 0 : Math.max(0, 600 - (performance.now() - start));
       setTimeout(() => {
         if (data.id !== request) return;
-        render(data);
+        if (data.type === "ask") ask(data);
+        else render(data);
         stop();
       }, wait);
     }
@@ -241,7 +248,10 @@ function submit(event, options = {}) {
   if (message.action === "unshield") {
     const balance = field("balance", true);
     if (balance === null) return;
-    if (balance && parseAmount(balance, asset) < parseAmount(amount, asset)) {
+    message.means = means ?? (amount === taken ? "balance" : undefined);
+    const typed = parseAmount(amount, asset),
+      leaves = message.means === "recipient" ? beforeUnshieldFee(typed)[0] : typed;
+    if (balance && parseAmount(balance, asset) < leaves) {
       const input = $("balance"),
         error = $("balance-error");
       error.textContent = "Balance is less than that amount.";
@@ -269,6 +279,8 @@ function submit(event, options = {}) {
   $("band").textContent = "";
   $("result-copy").replaceChildren();
   $("pips").hidden = true;
+  $("reading").hidden = true;
+  canvas.hidden = false;
   matches([]);
   $("scan-label").hidden = false;
   if (!reduced.matches) animate();
@@ -406,19 +418,96 @@ function headline(a) {
         : "Amount blends in; other checks are incomplete.";
   if (link)
     return {
-      "address-reuse": "Same address as the shield. Use a new address.",
-      "past-transfer": "Past transfer links these addresses. Use a new address.",
+      "address-reuse": "Same address as the shield. Use another.",
+      "past-transfer": "Past transfer links these addresses. Use another.",
       // A new address does not help when the swap gas already links the funds.
       "swap-gas-payer": "A public wallet paid the swap gas.",
     }[link.reason];
-  if (codes.includes("rest-of-deposit")) return "Combined unshields match your original shield.";
-  if (codes.includes("amount-stands-out")) return "This amount stands out.";
+  if (codes.includes("rest-of-deposit")) return "Combined unshields match your shield.";
+  if (codes.includes("amount-stands-out")) return "Amount stands out.";
   if (a.status === "incomplete") return "Amount blends in; other checks are incomplete.";
   return "Blends in, with no links found.";
 }
+// The two sides of an unshield: what leaves the private balance and what the
+// recipient gets, with the fee on the arrow. `typed` marks the side the user typed.
+const SIDE = {
+  balance: { label: "Balance", sign: "\u2212", path: "M6 1 10.5 2.8V6c0 2.6-1.9 4.4-4.5 5C3.4 10.4 1.5 8.6 1.5 6V2.8Z" },
+  recipient: { label: "Recipient", sign: "+", path: "M6 6a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 6 6ZM1.8 11c.3-2.2 2-3.4 4.2-3.4s3.9 1.2 4.2 3.4" },
+};
+// `exact` shows every decimal, for an amount to copy; else the picture stays short
+// (the spoken form is always exact).
+// `named: false` leaves the icons and signs to say which side is which: for a second
+// picture, under one with names.
+function feeFlow(leaves, typed, { exact = false, named = true } = {}) {
+  const box = el("span", undefined, named ? "fee-flow" : "fee-flow plain"),
+    amounts = { balance: BigInt(leaves), recipient: afterUnshieldFee(BigInt(leaves)) };
+  for (const [side, { label, sign, path }] of Object.entries(SIDE)) {
+    const cell = el("span", undefined, "fee-side"),
+      name = el("span", undefined, "fee-name");
+    cell.dataset.side = side;
+    if (side === typed) cell.dataset.typed = "";
+    name.append(icon(path));
+    if (named) name.append(label);
+    cell.append(name, el("span", sign + formatWei(amounts[side], exact ? undefined : Math.min(side === typed ? 9 : 6, asset.decimals), asset), "fee-amount"));
+    if (side === "recipient") box.append(el("span", "0.25%", "fee-arrow"));
+    box.append(cell);
+  }
+  return box;
+}
+// Spoken form of the same picture.
+const spoken = (leaves) =>
+  `${eth(leaves)} leaves your balance, the recipient gets ${eth(afterUnshieldFee(BigInt(leaves)))}`;
+function pick(side) {
+  means = side;
+  submit();
+}
+// The amount means two things, and they differ in risk: ask with two pictures, and
+// show no score. Showing one would say which answer looks better.
+function ask({ balance, recipient }) {
+  panel.dataset.status = "ask";
+  panel.dataset.band = "";
+  $("readout").hidden = true;
+  $("scan-label").hidden = true;
+  canvas.hidden = true;
+  const heading = el("p", "Which matches your wallet?", "verdict");
+  heading.id = "reading-heading";
+  const choices = el("div", undefined, "readings");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-labelledby", heading.id);
+  for (const [side, leaves] of [["balance", balance], ["recipient", recipient]]) {
+    const card = el("button", undefined, "reading-card");
+    card.type = "button";
+    card.dataset.means = side;
+    card.setAttribute("aria-label", spoken(leaves));
+    card.append(feeFlow(leaves, side));
+    card.onclick = () => pick(side);
+    choices.append(card);
+  }
+  show("", [heading, choices]);
+}
+// Above a result: the amounts it is for, and a way to turn them round.
+function reading({ means: side, other }, a) {
+  const box = $("reading"),
+    leaves = a.amounts?.unshieldAmount;
+  box.hidden = !side || !leaves;
+  if (box.hidden) return box.replaceChildren();
+  const picture = feeFlow(leaves, side);
+  picture.setAttribute("role", "img");
+  picture.setAttribute("aria-label", spoken(leaves));
+  box.replaceChildren(picture);
+  if (!other) return;
+  const swap = el("button", undefined, "reading-swap"),
+    next = side === "balance" ? "recipient" : "balance";
+  swap.type = "button";
+  swap.title = next === "recipient" ? "The recipient gets the amount I typed" : "The amount I typed leaves my balance";
+  swap.setAttribute("aria-label", swap.title);
+  swap.append(icon("M2 4h8M7.5 1.5 10 4 7.5 6.5M10 8.5H2M4.5 6 2 8.5 4.5 11"));
+  swap.onclick = () => pick(next);
+  box.append(swap);
+}
 // First level (UI-3): band, meter, pips, one verdict line and what to do.
 // Everything that explains it waits in "What does this mean?".
-function render({ result: r, sets, lit, count, manifest }) {
+function render({ result: r, sets, lit, count, manifest, means: side, other }) {
   const a = r.assessment,
     parts = [],
     notes = [];
@@ -440,6 +529,7 @@ function render({ result: r, sets, lit, count, manifest }) {
   lastSets = sets || [];
   lastLit = lit || [];
   readout(a.score, band);
+  reading({ means: side, other }, a);
   pips(a);
   matches(lastSets);
   draw(lastLit);
@@ -451,20 +541,37 @@ function render({ result: r, sets, lit, count, manifest }) {
     else if (r.alternatives.length)
       for (const alt of r.alternatives) {
         const amount = a.action === "shield" ? alt.amounts.shieldInput : alt.amounts.unshieldAmount,
-          use = el("button", `Use ${eth(amount)} (score ${alt.score})`, "secondary");
+          use = el("button", undefined, "secondary");
         use.type = "button";
-        use.onclick = () => choose(amount);
+        // An unshield shows both sides of the new amount, so it fits either kind of wallet.
+        const shield = a.action === "shield",
+          typed = side === "recipient" ? alt.amounts.recipientAmount : amount;
+        use.classList.add("use-flow");
+        use.setAttribute("aria-label", `Use ${eth(typed)} (score ${alt.score})${shield ? "" : ": " + spoken(amount)}`);
+        use.append(
+          el("span", "Use", "use-word"),
+          shield ? el("span", eth(amount), "fee-amount") : feeFlow(amount, side, { exact: true, named: !side }),
+          el("span", `${alt.band} ${alt.score}`, "use-score"),
+        );
+        use.onclick = () => choose(typed, !shield && !side);
         parts.push(use);
       }
     else if (a.action === "shield") parts.push(el("p", "No low-risk amount within 10%."));
     else {
       // The range searched follows from "down to 70%": it waits in the fold.
       parts.push(el("p", "No low-risk amount found."));
-      notes.push(el("p", `No low-risk amount found between ${formatWei(BigInt(r.searched.from), undefined, asset)} and ${eth(r.searched.to)}.`));
+      const [from, to] = [r.searched.from, r.searched.to].map((x) => (side === "recipient" ? afterUnshieldFee(BigInt(x)) : BigInt(x)));
+      notes.push(el("p", `No low-risk amount found between ${formatWei(from, undefined, asset)} and ${eth(to)}.`));
     }
   }
-  if (a.action === "unshield" && r.remainingBalance !== null)
-    parts.push(el("p", `Balance left: ${eth(r.remainingBalance)}.`, "hint"));
+  const typed = a.action === "unshield" && !side ? parseAmount(last.amount, asset) : null;
+  if (a.action === "unshield" && r.remainingBalance !== null && side) {
+    // The balance icon of the picture above stands for the word.
+    const left = el("p", undefined, "hint balance-left");
+    left.append(icon(SIDE.balance.path), el("span", "Balance: ", "sr-only"), `${eth(r.remainingBalance)} left`);
+    // Right under the verdict: it is for the amount checked, not a suggested one.
+    parts.splice(1, 0, left);
+  }
   // The table comes first, so its explanation leads the fold.
   if (lastSets.length)
     notes.unshift(
@@ -491,14 +598,22 @@ function render({ result: r, sets, lit, count, manifest }) {
       : [];
   const details = el("details");
   details.append(el("summary", "What does this mean?"), ...notes);
-  details.append(
-    el(
-      "p",
-      a.action === "shield"
-        ? `The pool records ${eth(a.amounts.poolCredit)}.`
-        : `The recipient gets ${eth(a.amounts.recipientAmount)}.`,
-    ),
-  );
+  if (typed === null)
+    details.append(
+      el(
+        "p",
+        a.action === "shield"
+          ? `The pool records ${eth(a.amounts.poolCredit)}.`
+          : `The recipient gets ${eth(a.amounts.recipientAmount)}.`,
+      ),
+    );
+  else {
+    details.append(el("p", "Same risk level before or after the fee. The higher score is shown."));
+    if (last.balance) {
+      const left = (leaves) => `${formatWei(parseAmount(last.balance, asset) - leaves, 6, asset)} ${unit()}`;
+      details.append(el("p", `Balance left: ${left(typed)}, or ${left(beforeUnshieldFee(typed)[0])} if the recipient gets ${eth(typed)}.`, "hint"));
+    }
+  }
   if (a.action === "shield")
     details.append(
       el(
@@ -542,18 +657,21 @@ const KIND = {
   shield: { label: "Shield", path: "M6 1 10.5 2.8V6c0 2.6-1.9 4.4-4.5 5C3.4 10.4 1.5 8.6 1.5 6V2.8Z" },
   "swap-output": { label: "Swap output", path: "M1.5 4h8M7 1.5 9.5 4 7 6.5M10.5 8h-8M5 5.5 2.5 8 5 10.5" },
 };
-function kindTag(kind) {
-  const { label, path } = KIND[kind],
-    tag = el("span", undefined, "kind-tag"),
-    icon = document.createElementNS(SVG, "svg"),
+function icon(path) {
+  const icon = document.createElementNS(SVG, "svg"),
     line = document.createElementNS(SVG, "path");
-  tag.dataset.kind = kind;
   icon.setAttribute("viewBox", "0 0 12 12");
   icon.setAttribute("aria-hidden", "true");
   icon.setAttribute("focusable", "false");
   line.setAttribute("d", path);
   icon.append(line);
-  tag.append(icon, label);
+  return icon;
+}
+function kindTag(kind) {
+  const { label, path } = KIND[kind],
+    tag = el("span", undefined, "kind-tag");
+  tag.dataset.kind = kind;
+  tag.append(icon(path), label);
   return tag;
 }
 function matchTable(sets) {
@@ -595,7 +713,7 @@ function show(band, parts) {
   $("result-heading").textContent = action() === "shield" ? "Shield risk" : "Unshield risk";
   $("result-copy").replaceChildren(...parts);
   panel.hidden = false;
-  $("announcement").textContent = `${band}. ${parts[0].textContent}`;
+  $("announcement").textContent = `${band ? band + ". " : ""}${parts[0].textContent}`;
   if (quiet) return;
   $("result-heading").focus({ preventScroll: true });
   panel.scrollIntoView({ block: "start", behavior: reduced.matches ? "instant" : "smooth" });
@@ -605,8 +723,9 @@ window.addEventListener("resize", () => {
 });
 // Choosing an alternative updates the same result. A smaller unshield amount is
 // not the rest of a deposit, so a "yes" there becomes "no"; other answers stay.
-function choose(amount) {
+function choose(amount, leaves = false) {
   $("amount").value = formatWei(BigInt(amount), undefined, asset);
+  taken = leaves ? $("amount").value : null;
   if (action() === "unshield" && value("restOfDeposit") === "yes")
     form.querySelector("input[name=restOfDeposit][value=no]").checked = true;
   submit();
@@ -628,10 +747,14 @@ form.addEventListener("input", (e) => {
     error.hidden = true;
     e.target.removeAttribute("aria-invalid");
   }
+  if (e.target.id === "amount") taken = null;
   drop();
 });
 form.addEventListener("change", (e) => {
-  if (e.target.name === "token") coverage();
+  if (e.target.name === "token") {
+    taken = null;
+    coverage();
+  }
   if (e.target.name === "action") sync();
   // A toggle changed while a result shows (or a check runs): check again, so
   // the result never stays stale. drop() ends the check in flight first.

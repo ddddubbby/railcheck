@@ -1,6 +1,6 @@
 import { decode } from "./lib/pool/index.mjs";
-import { parseAmount, check, prepare, inspect, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "./lib/engine/index.mjs";
-import { plan } from "./lib/engine/advice.mjs";
+import { parseAmount, formatWei, check, prepare, inspect, score, beforeUnshieldFee, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "./lib/engine/index.mjs";
+import { plan, assess, LOW } from "./lib/engine/advice.mjs";
 import { toJSON } from "./lib/format.mjs";
 // The published pools: WETH is the manifest top level, the others are entries
 // of `manifest.pools`. Only these file names are ever fetched.
@@ -100,6 +100,32 @@ function poolOf(id = "weth") {
   if (!p) throw Error(UNLOADED);
   return p;
 }
+// The before-fee amount to score when the recipient gets `amount`. Up to two amounts
+// pay it, one base unit apart: with exact matching the higher score counts.
+function grossOf(pool, amount) {
+  const [first, second] = beforeUnshieldFee(amount);
+  return second === undefined || pool.eps || score(pool, first).score > score(pool, second).score ? first : second;
+}
+// A typed unshield amount is what leaves the balance or what the recipient gets:
+// wallets differ. Without an answer (`means`), both are assessed. The same risk level
+// goes on with the higher score; different levels ask, and no score is shown.
+function read(pool, { means, context }, amount, balance) {
+  const gross = grossOf(pool, amount);
+  let possible = balance === null || gross <= balance;
+  try {
+    parseAmount(formatWei(gross, undefined, pool.asset), pool.asset);
+  } catch (e) {
+    // Too large for the pool once the fee is added.
+    if (means === "recipient") throw e;
+    possible = false;
+  }
+  const both = { balance: amount, recipient: gross };
+  if (means) return { amount: both[means], means, other: possible };
+  if (!possible) return { amount, means: "balance", other: false };
+  const [a, b] = [amount, gross].map((x) => assess(pool, { action: "unshield", amount: x, context }));
+  if (a.status !== b.status || a.band !== b.band) return { ask: both };
+  return { amount: b.score > a.score ? gross : amount, means: null, other: true };
+}
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === "load") {
@@ -147,13 +173,32 @@ self.onmessage = async ({ data }) => {
       const p = poolOf(data.token),
         pool = prepared(p),
         { asset } = p;
-      const amount = parseAmount(data.amount, asset),
+      const typed = parseAmount(data.amount, asset),
+        balance = data.balance ? parseAmount(data.balance, asset) : null,
+        reading = data.action === "unshield" ? read(pool, data, typed, balance) : { amount: typed };
+      if (reading.ask) {
+        const { balance, recipient } = reading.ask;
+        return self.postMessage({
+          type: "ask",
+          id: data.id,
+          token: p.id,
+          balance: balance.toString(),
+          recipient: recipient.toString(),
+        });
+      }
+      const { amount } = reading,
         result = plan(pool, {
           action: data.action,
           amount,
           constraint: data.constraint,
           context: data.context,
-          balance: data.balance ? parseAmount(data.balance, asset) : null,
+          balance,
+          // Unless the amount leaves the balance, the user may type a suggestion as what
+          // the recipient gets: it must be Low for every amount that wallet could send.
+          accept:
+            reading.means === "balance"
+              ? undefined
+              : (alt) => score(pool, grossOf(pool, alt.amounts.recipientAmount)).score <= LOW,
         });
       // Unshield: the match table. Shield: the deposits with the same pool
       // amount, which light up the pixel crowd.
@@ -169,6 +214,8 @@ self.onmessage = async ({ data }) => {
         id: data.id,
         token: p.id,
         result: toJSON(result),
+        means: reading.means,
+        other: reading.other,
         sets,
         lit,
         count: pool.amounts.length,

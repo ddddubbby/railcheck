@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { webcrypto } from "node:crypto";
 import { decode } from "../lib/pool/index.mjs";
-import { parseAmount, check, prepare, inspect, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "../lib/engine/index.mjs";
-import { plan } from "../lib/engine/advice.mjs";
+import { parseAmount, formatWei, score, beforeUnshieldFee, afterUnshieldFee, check, prepare, inspect, ETH_ASSET, USDT_ASSET, USDC_ASSET } from "../lib/engine/index.mjs";
+import { plan, assess, LOW } from "../lib/engine/advice.mjs";
 import { toJSON } from "../lib/format.mjs";
 
 // The fixture pool, as the WETH pool and as each stable pool: the worker checks
@@ -77,6 +77,11 @@ async function worker(manifest, { hang = () => false, manual = false } = {}) {
       crypto: webcrypto,
       decode,
       parseAmount,
+      formatWei,
+      score,
+      beforeUnshieldFee,
+      assess,
+      LOW,
       check,
       prepare,
       inspect,
@@ -150,12 +155,12 @@ test("worker loads the manifest and every pool file at load, and makes no networ
   assert.equal((await w.send({ type: "plan", action: "shield", amount: "1.0731", constraint: "flexible", id: 2 })).type, "plan");
   const unshield = await w.send({
     type: "plan", action: "unshield", amount: "3.502749352", constraint: "flexible",
-    context: { addressReuse: false, pastTransfer: false }, balance: "5", id: 3,
+    context: { addressReuse: false, pastTransfer: false }, balance: "5", means: "balance", id: 3,
   });
   assert.equal(unshield.type, "plan");
   assert.equal(unshield.result.action, "unshield");
   for (const token of ["usdt", "usdc"]) {
-    const reply = await w.send({ type: "plan", token, action: "unshield", amount: "120.5", constraint: "fixed", context: {}, id: 4 });
+    const reply = await w.send({ type: "plan", token, action: "unshield", amount: "120.5", constraint: "fixed", context: {}, means: "balance", id: 4 });
     assert.equal(reply.type, "plan", `${token}: ${reply.message}`);
     assert.equal(reply.token, token);
     assert.equal(reply.result.assessment.asset.symbol, token.toUpperCase());
@@ -264,7 +269,7 @@ test("a WETH result is the same as before the stable pools, byte for byte", asyn
     },
   });
   for (const [id, message] of [
-    [1, { action: "unshield", amount: "3.502749352", constraint: "flexible", context: { addressReuse: false }, balance: "5" }],
+    [1, { action: "unshield", amount: "3.502749352", constraint: "flexible", context: { addressReuse: false }, balance: "5", means: "balance" }],
     [2, { action: "shield", amount: "1.0731", constraint: "flexible" }],
   ]) {
     const reply = await w.send({ type: "plan", ...message, id });
@@ -281,6 +286,49 @@ test("a WETH result is the same as before the stable pools, byte for byte", asyn
     JSON.stringify(result.result),
     JSON.stringify(check(deposits, parseAmount("3.502749352"), "no", "no", "no", now)),
   );
+});
+
+// A typed unshield amount leaves the balance in some wallets and is what the
+// recipient gets in others.
+test("without an answer, both readings are scored: a different risk level asks, the same one shows the higher score", async () => {
+  const manifest = fixture(),
+    w = await worker(manifest),
+    pool = prepare(decode(buffer.slice(0), manifest), { now: manifest.dataTime + 1 }),
+    scoreOf = (wei) => assess(pool, { action: "unshield", amount: wei });
+  const seen = { ask: 0, plan: 0 };
+  for (const d of pool.sorted.filter((_, i) => i % 40 === 0))
+    for (const shift of [0n, 1n]) {
+      // The whole shield, typed as it leaves the balance, or as the recipient gets it.
+      const whole = BigInt(d.amount) * 10n ** 9n,
+        typed = shift ? afterUnshieldFee(whole) : whole;
+      const amount = formatWei(typed),
+        reply = await w.send({ type: "plan", action: "unshield", amount, constraint: "fixed", context: {}, id: 1 }),
+        [a, b] = [typed, beforeUnshieldFee(typed)[0]].map(scoreOf);
+      seen[reply.type]++;
+      if (a.band === b.band && a.status === b.status) {
+        assert.equal(reply.type, "plan", amount);
+        assert.equal(reply.means, null);
+        assert.equal(reply.result.assessment.score, Math.max(a.score, b.score));
+      } else {
+        assert.equal(reply.type, "ask", amount);
+        assert.deepEqual(Object.keys(reply).sort(), ["balance", "id", "recipient", "token", "type"], "no score goes with the question");
+        // Each answer gives the score of its own amount.
+        for (const [means, one] of [["balance", a], ["recipient", b]]) {
+          const answer = await w.send({ type: "plan", action: "unshield", amount, constraint: "fixed", context: {}, means, id: 2 });
+          assert.equal(answer.result.assessment.score, one.score, `${amount} ${means}`);
+          assert.equal(answer.means, means);
+        }
+      }
+    }
+  assert.ok(seen.ask && seen.plan, JSON.stringify(seen));
+});
+
+test("a balance that cannot cover the fee settles the question", async () => {
+  const w = await worker(fixture());
+  const reply = await w.send({ type: "plan", action: "unshield", amount: "3.502749352", constraint: "fixed", context: {}, balance: "3.502749352", id: 1 });
+  assert.equal(reply.type, "plan");
+  assert.equal(reply.means, "balance");
+  assert.equal(reply.other, false);
 });
 
 test("the worker parses a stable amount at 6 decimals and rejects a 7th", async () => {

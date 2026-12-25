@@ -16,6 +16,7 @@ import {
   toStored,
   NANO,
   afterUnshieldFee,
+  beforeUnshieldFee,
   ETH_ASSET,
   USDT_ASSET,
   USDC_ASSET,
@@ -260,4 +261,18 @@ test("reshields never lower a score (VAL-1)", () => {
   ];
   for (const wei of amounts)
     assert.ok(score(after, wei).score >= score(before, wei).score, `lower score for ${wei}`);
+});
+
+test("beforeUnshieldFee gives every amount that pays the recipient amount", () => {
+  let doubles = 0;
+  for (let x = 1n; x <= 2000n; x++) {
+    const net = afterUnshieldFee(x),
+      all = [];
+    for (let y = x > 3n ? x - 3n : 1n; y <= x + 3n; y++) if (afterUnshieldFee(y) === net) all.push(y);
+    assert.deepEqual(beforeUnshieldFee(net), all, `${x}`);
+    if (all.length > 1) doubles++;
+  }
+  assert.equal(doubles, 10, "two amounts, for 1 recipient amount in 399");
+  const eth = parseAmount("0.9975");
+  assert.ok(beforeUnshieldFee(afterUnshieldFee(eth)).includes(eth));
 });
