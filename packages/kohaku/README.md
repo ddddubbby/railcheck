@@ -29,6 +29,8 @@ await safe.prepareUnshield({ asset: { __type: "erc20", contract: USDT }, amount 
 ```
 
 - The plugin prepares the transaction once, with the amount from `onAdvice`.
+- The unshield amount you pass is what the recipient gets, as in Kohaku's RAILGUN plugin, which adds the 0.25% fee on top. The adapter scores the amount before the fee (`amounts.unshieldAmount`).
+- For an unshield, return an amount before the fee from `onAdvice`, such as `advice.alternatives[0].amounts.unshieldAmount`. The adapter converts it back, so the plugin gets `amounts.recipientAmount`.
 - Each call uses the pool of its asset, and native ETH uses the WETH pool. `poolFor(pools, asset)` returns that pool, or `null`.
 - Pass `pool` or `pools`, not both. Two pools for the same asset throw.
 - `balance` is a `bigint`, or a function that receives the asset amount of the call and returns a `bigint` or `null`. It can be async.
@@ -37,7 +39,7 @@ await safe.prepareUnshield({ asset: { __type: "erc20", contract: USDT }, amount 
 - `adviseShield` and `adviseUnshield` return the advice without a wrapper. They take a pool or a list of pools.
 - An asset that no pool covers produces `not-checked`. It never blocks `prepareShield` or `prepareUnshield`: the plugin gets the original amount.
 - Supports single-asset calls only; `prepare*Multi` calls pass through unchanged.
-- Targets compatibility with the official `@kohaku-eth/railgun` plugin (not yet tested against it).
+- Targets compatibility with the official `@kohaku-eth/railgun` plugin (unshield amounts checked against `0.0.1-alpha.31` with a stubbed wallet; no live transaction yet).
 
 ## Context
 

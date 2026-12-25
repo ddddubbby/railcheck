@@ -31,7 +31,7 @@ import {
 } from '@railgun-community/wallet';
 import { JsonRpcProvider, Wallet, parseEther, formatEther, keccak256 } from 'ethers';
 import { buildPool } from '@railcheck/builder';
-import { prepare, toJSON } from '@railcheck/core';
+import { afterUnshieldFee, prepare, toJSON } from '@railcheck/core';
 import { guard } from '@railcheck/kohaku';
 import {
   NETWORK,
@@ -104,7 +104,9 @@ async function main() {
       return populateShieldBaseToken(TXID, NETWORK, to, key, erc20, await gasDetails(gasEstimate));
     },
     async prepareUnshield(assetAmount, to) {
-      const recipient = { tokenAddress: assetAmount.asset.contract, amount: assetAmount.amount, recipientAddress: to };
+      // As in Kohaku, the amount is what the recipient gets. The RAILGUN SDK takes the amount before the 0.25% fee.
+      const beforeFee = ((assetAmount.amount - 1n) * 10000n) / 9975n + 1n;
+      const recipient = { tokenAddress: assetAmount.asset.contract, amount: beforeFee, recipientAddress: to };
       const { gasEstimate } = await gasEstimateForUnprovenUnshield(
         TXID, NETWORK, RAILGUN_WALLET_ID, ENCRYPTION_KEY, [recipient], [], await gasDetails(3_000_000n), undefined, true,
       );
@@ -156,7 +158,7 @@ async function main() {
     onAdvice: ask('unshieldAdvice'),
   });
   const populated = await safe.prepareUnshield(
-    { asset: { __type: 'erc20', contract: WETH_ADDRESS }, amount },
+    { asset: { __type: 'erc20', contract: WETH_ADDRESS }, amount: afterUnshieldFee(amount) },
     signer.address,
   );
 

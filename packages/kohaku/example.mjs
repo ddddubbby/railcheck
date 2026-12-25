@@ -1,6 +1,7 @@
 // Runnable example: railcheck advice through a Kohaku-style plugin, on the real
 // mainnet snapshot. The plugin here is a stub that prints what it would prepare.
 // Run from the repository root: node packages/kohaku/example.mjs 1.234567 [weth|usdt|usdc]
+// The amount is what the recipient gets, as in Kohaku.
 import { readFileSync } from "node:fs";
 import { decode, prepare, parseAmount, formatWei, ASSETS } from "@railcheck/core";
 import { guard } from "@railcheck/kohaku";
@@ -26,7 +27,7 @@ const unit = asset.unit ?? asset.symbol,
 const plugin = {
   instanceId: async () => "0zk-example",
   prepareUnshield: async (assetAmount, to) => {
-    console.log(`prepareUnshield: ${show(assetAmount.amount)} to ${to}`);
+    console.log(`prepareUnshield: ${to} gets ${show(assetAmount.amount)}`);
     return { __type: "privateOperation" };
   },
 };
@@ -41,7 +42,7 @@ const safe = guard(plugin, {
     console.log(`findings: ${a.findings.map((f) => f.code).join(", ") || "none"}`);
     const alt = advice.alternatives[0];
     if (alt) console.log(`alternative: ${show(alt.amounts.unshieldAmount)} scores ${alt.score}; recipient gets ${show(alt.amounts.recipientAmount)}`);
-    return alt ? alt.amounts.unshieldAmount : null; // accept the alternative
+    return alt ? alt.amounts.unshieldAmount : null; // accept the alternative (before the fee)
   },
 });
 

@@ -175,7 +175,9 @@ For each call, the adapter uses the pool of the asset. Native ETH uses the WETH 
 
 Only `onAdvice`, and `pool` or `pools`, are required. See [all `guard` options](#guard-options).
 
-`guard` prepares each transaction once using the amount returned by `onAdvice`, and passes every other plugin method through unchanged. Unsupported assets produce `not-checked` without blocking the transaction—the plugin simply receives the original amount. To request advice without wrapping the plugin, call `adviseShield` or `adviseUnshield` with a pool or list of pools.
+`guard` prepares each transaction once using the amount returned by `onAdvice`, and passes every other plugin method through unchanged. The unshield amount you pass to `guard` or `adviseUnshield` is what the recipient gets, because Kohaku's RAILGUN plugin adds the 0.25% fee on top. The adapter scores the amount before the fee, as `plan` does. Return an amount before the fee from `onAdvice`, such as `advice.alternatives[0].amounts.unshieldAmount`; the adapter converts it back for the plugin.
+
+Unsupported assets produce `not-checked` without blocking the transaction—the plugin simply receives the original amount. To request advice without wrapping the plugin, call `adviseShield` or `adviseUnshield` with a pool or list of pools.
 
 ## Options {#options}
 
@@ -216,7 +218,7 @@ Only `onAdvice`, and `pool` or `pools`, are required. See [all `guard` options](
 | --- | --- | --- | --- | --- |
 | `pool` | prepared pool | One of `pool` or `pools` | — | The result of `prepare`. |
 | `pools` | prepared pool[] | One of `pool` or `pools` | — | One pool for each asset. Two pools for the same asset throw. |
-| `onAdvice` | `(advice) => Promise<bigint or null>` | Yes | — | Shows the advice. Returns a new amount in base units, or `null` to keep the amount. |
+| `onAdvice` | `(advice) => Promise<bigint or null>` | Yes | — | Shows the advice. Returns a new amount in base units, or `null` to keep the amount. For an unshield, the new amount is before the 0.25% fee. |
 | `getContext` | `(assetAmount, to) => Promise<object>` | No | none | Returns the context answers for an unshield. Other keys are dropped. |
 | `constraint` | `"fixed"` or `"flexible"` | No | `"fixed"` | As in `plan`. |
 | `balance` | `bigint`, or `(assetAmount) => bigint or null` | No | `null` | As in `plan`. The balance is per token, so a function receives the asset and amount of the call. It can be async. |
