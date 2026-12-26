@@ -139,6 +139,53 @@ test("RPC errors never include access keys", async () => {
       e.message.includes("eth_chainId") && !e.message.includes("secret-key"),
   );
 });
+// Two endpoints: "busy" is over its rate limit for the first `busyFor` requests, and
+// "small" refuses every request, as a free plan does for a long block range.
+function publicRpcs(busyFor, limited) {
+  const asked = { busy: 0, small: 0 }, waits = [];
+  const rpc = makeRpc({
+    urls: ["busy", "small"],
+    wait: async (ms) => waits.push(ms),
+    fetchImpl: async (url, { body }) => {
+      const request = JSON.parse(body);
+      asked[url]++;
+      if (url === "small")
+        return { ok: false, status: 400, json: async () => ({ error: { code: 35, message: "ranges over 100 blocks are not supported" } }) };
+      if (asked.busy <= busyFor) return limited(request);
+      const one = ({ id }) => ({ id, result: "0x1" });
+      return { ok: true, status: 200, json: async () => (Array.isArray(request) ? request.map(one) : one(request)) };
+    },
+  });
+  return { rpc, asked, waits };
+}
+const http429 = () => ({ ok: false, status: 429, json: async () => { throw Error("not JSON"); } });
+test("a rate limit is waited out, and an endpoint that refused is not asked again", async () => {
+  const { rpc, asked, waits } = publicRpcs(6, http429);
+  assert.equal(await rpc("eth_getLogs", [{}]), "0x1");
+  assert.deepEqual(asked, { busy: 7, small: 1 });
+  assert.equal(waits.length, 6);
+  assert.ok(waits.reduce((a, b) => a + b) > 10_000 && waits.every((ms) => ms <= 25_000));
+  // A limit that never ends still stops the call.
+  const stuck = publicRpcs(Infinity, http429);
+  await assert.rejects(stuck.rpc("eth_getLogs", [{}]), /Ethereum RPC failed for eth_getLogs/);
+  assert.deepEqual(stuck.asked, { busy: 8, small: 1 });
+});
+test("a batch waits out a rate limit reported inside a 200 response", async () => {
+  const error = { code: -32005, message: "rate limit exceeded" };
+  for (const reply of [(r) => r.map(({ id }) => ({ id, error })), () => ({ id: null, error })]) {
+    const { rpc, asked } = publicRpcs(4, (r) => ({ ok: true, status: 200, json: async () => reply(r) }));
+    assert.deepEqual(await rpc.batch([["eth_blockNumber", []], ["eth_blockNumber", []]]), ["0x1", "0x1"]);
+    assert.deepEqual(asked, { busy: 5, small: 1 });
+  }
+});
+test("a call that every endpoint refuses fails at once, so the reader can split the range", async () => {
+  const { rpc, asked, waits } = publicRpcs(Infinity, () => ({
+    ok: true, status: 200, json: async () => ({ error: { code: -32602, message: "Block range too large" } }),
+  }));
+  await assert.rejects(rpc("eth_getLogs", [{}]), /Ethereum RPC failed/);
+  assert.deepEqual(asked, { busy: 1, small: 1 });
+  assert.deepEqual(waits, []);
+});
 test("pool encoding retains dust, preserves exact CSV wei and rejects bad rows", () => {
   const rows = parseCsv(
     "block,time,amount_wei\n1,100,1\n2,101,1000000000000000000\n",

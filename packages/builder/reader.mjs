@@ -126,42 +126,73 @@ export function foldShieldLogs(logs, { proxy = RAILGUN_PROXY, token = WETH } = {
   };
 }
 
+// A rate limit passes with time. A refusal (a range or batch over the limit of a
+// plan, for example) gives the same answer each time. Anything else can be either.
+const RATE_LIMIT = "rate limit",
+  REFUSED = "refused";
+const failure = (kind) => Object.assign(Error("RPC request failed."), { kind });
+function kindOf(status, error) {
+  if (status === 429 || error?.code === -32005 || error?.code === 429 || /rate.?limit|too many requests/i.test(error?.message ?? ""))
+    return RATE_LIMIT;
+  if (status === 400 || status === 401 || status === 403 || error?.code === -32602) return REFUSED;
+}
+
+/**
+ * A JSON-RPC client. Each call goes to the endpoints in order until one answers.
+ * When none does, it waits and asks again those that did not refuse the call:
+ * `retries` times after other errors, `rateLimitRetries` times after a rate limit.
+ */
 export function makeRpc({
   urls,
   fetchImpl = fetch,
   timeoutMs = 30000,
   retries = 2,
+  rateLimitRetries = 7,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   const endpoints =
     urls ||
     [
       process.env.RPC_URL,
       "https://gateway.tenderly.co/public/mainnet",
+      "https://rpc.mevblocker.io",
       "https://eth.drpc.org",
     ].filter(Boolean);
   let id = 0;
-  const call = async (method, params = []) => {
-    for (const endpoint of endpoints) {
-      for (let attempt = 0; attempt <= retries; attempt++) {
+  const resultOf = (status, item) => {
+    if (!item || item.error || !Object.hasOwn(item, "result")) throw failure(kindOf(status, item?.error));
+    return item.result;
+  };
+  // Posts `payload` and returns read(status, body) of the first good answer, else undefined.
+  const post = async (payload, read) => {
+    let open = endpoints.map((url) => ({ url, failures: 0 }));
+    for (let round = 0; open.length; round++) {
+      // 0.3 s, 0.6 s, … up to 20 s, with jitter so that parallel calls spread out.
+      if (round) await wait(Math.min(20000, 300 * 2 ** (round - 1)) * (0.75 + Math.random() / 2));
+      const again = [];
+      for (const endpoint of open) {
         try {
-          const response = await fetchImpl(endpoint, {
+          const response = await fetchImpl(endpoint.url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+            body: JSON.stringify(payload),
             signal: AbortSignal.timeout(timeoutMs),
           });
-          if (!response.ok) throw Error();
-          const body = await response.json();
-          if (body.error || !Object.hasOwn(body, "result")) throw Error();
-          return body.result;
-        } catch {
-          if (attempt < retries)
-            await new Promise((resolve) =>
-              setTimeout(resolve, 300 * 2 ** attempt),
-            );
+          const body = await response.json().catch(() => null);
+          if (response.ok === false) throw failure(kindOf(response.status, body?.error));
+          return { value: read(response.status, body) };
+        } catch ({ kind }) {
+          if (kind === REFUSED) continue;
+          endpoint.failures++;
+          if (endpoint.failures <= (kind === RATE_LIMIT ? rateLimitRetries : retries)) again.push(endpoint);
         }
       }
+      open = again;
     }
+  };
+  const call = async (method, params = []) => {
+    const answer = await post({ jsonrpc: "2.0", id: ++id, method, params }, resultOf);
+    if (answer) return answer.value;
     // Never include the RPC URL: it can contain an access key.
     throw Error(
       `Ethereum RPC failed for ${method}. Try RPC_URL with an archive-capable mainnet endpoint.`,
@@ -169,28 +200,17 @@ export function makeRpc({
   };
   /** Many calls in one JSON-RPC batch request: [[method, params]] → results, in order. */
   call.batch = async (calls) => {
-    for (const endpoint of endpoints) {
-      try {
-        const response = await fetchImpl(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            calls.map(([method, params], i) => ({ jsonrpc: "2.0", id: i, method, params })),
-          ),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        const body = await response.json();
-        if (!Array.isArray(body) || body.length !== calls.length) throw Error();
+    const answer = await post(
+      calls.map(([method, params], i) => ({ jsonrpc: "2.0", id: i, method, params })),
+      (status, body) => {
+        if (!Array.isArray(body)) resultOf(status, body?.error ? body : null);
+        if (body.length !== calls.length) throw failure();
         const results = [];
-        for (const item of body) {
-          if (item.error || !Object.hasOwn(item, "result")) throw Error();
-          results[item.id] = item.result;
-        }
+        for (const item of body) results[item.id] = resultOf(status, item);
         return results;
-      } catch {
-        // Try the next endpoint.
-      }
-    }
+      },
+    );
+    if (answer) return answer.value;
     throw Error("Ethereum RPC batch failed.");
   };
   return call;

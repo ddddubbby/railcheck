@@ -472,7 +472,7 @@ Wrong input throws an `Error`. Old, short or missing pool data does not throw: t
 `@railcheck/builder`:
 
 - `buildPool(options)`, `buildPools(options)`: see [Step 1](#build-the-pool).
-- `makeRpc({ urls, fetchImpl, timeoutMs, retries })`: returns an `rpc` function with `rpc.batch`. Without `urls`, it uses `RPC_URL` and two public RPCs.
+- `makeRpc({ urls, fetchImpl, timeoutMs, retries, rateLimitRetries })`: returns an `rpc` function with `rpc.batch`. After a rate limit, it waits and tries again. Without `urls`, it uses `RPC_URL` and three public RPCs.
 - `CHAINS`: the supported chains, their RAILGUN contracts and their tokens.
 - `memoryStore(state)`: returns a store that keeps the state in memory (the default).
 - `rpcSenders(rpc, { batchSize, concurrency })`: returns the default `senders` function.
